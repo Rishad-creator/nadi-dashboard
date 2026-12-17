@@ -1,0 +1,253 @@
+'use client'
+
+import { useMemo, useRef, useState } from 'react'
+import {
+  Activity, ArrowDownToLine, ArrowUpFromLine, BadgeCheck, BarChart3,
+  Bell, CalendarDays, Check, ChevronDown, CircleHelp, Clock3, FileSpreadsheet,
+  FileText, LayoutDashboard, RefreshCw, ShieldCheck, Ship, Upload, Users,
+} from 'lucide-react'
+import {
+  Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
+  Tooltip, XAxis, YAxis,
+} from 'recharts'
+import * as XLSX from 'xlsx'
+
+type Report = {
+  date: string
+  exportersRegistered: number
+  exportersVerified: number
+  exportersUnverified: number
+  contracts: number
+  ppjkRegistered: number
+  ppjkVerified: number
+  ppjkUnverified: number
+  commodity?: string
+}
+
+const initialReport: Report = {
+  date: '2026-12-17', exportersRegistered: 298, exportersVerified: 156,
+  exportersUnverified: 167, contracts: 103, ppjkRegistered: 26,
+  ppjkVerified: 26, ppjkUnverified: 0, commodity: 'Global',
+}
+
+const fieldKeys: Record<string, keyof Report> = {
+  date: 'date', reportdate: 'date', asof: 'date', tanggal: 'date',
+  exportersregistered: 'exportersRegistered', registeredexporters: 'exportersRegistered',
+  exportersverified: 'exportersVerified', verifiedexporters: 'exportersVerified',
+  exportersunverified: 'exportersUnverified', unverifiedexporters: 'exportersUnverified',
+  contracts: 'contracts', contractsuploaded: 'contracts', totalcontractsuploaded: 'contracts',
+  ppjkregistered: 'ppjkRegistered', registeredppjk: 'ppjkRegistered',
+  ppjkverified: 'ppjkVerified', verifiedppjk: 'ppjkVerified',
+  ppjkunverified: 'ppjkUnverified', unverifiedppjk: 'ppjkUnverified',
+  commodity: 'commodity', komoditas: 'commodity',
+}
+
+function normalizedHeader(value: unknown) {
+  return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
+}
+
+function excelDate(value: unknown): string {
+  if (value instanceof Date && !Number.isNaN(value.valueOf())) return value.toISOString().slice(0, 10)
+  if (typeof value === 'number') {
+    const date = XLSX.SSF.parse_date_code(value)
+    if (date) return `${date.y}-${String(date.m).padStart(2, '0')}-${String(date.d).padStart(2, '0')}`
+  }
+  const text = String(value ?? '').trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
+  const parsed = new Date(text)
+  return Number.isNaN(parsed.valueOf()) ? '' : parsed.toISOString().slice(0, 10)
+}
+
+function formatDate(date: string) {
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(`${date}T12:00:00`))
+}
+
+function formatNumber(value: number) { return new Intl.NumberFormat('en-US').format(value) }
+
+function downloadTemplate() {
+  const instructions = [
+    ['NADI PORTAL — DAILY REPORT TEMPLATE'],
+    ['Isi satu baris per tanggal laporan. Header harus dipertahankan; kolom commodity opsional.'],
+    ['date', 'exporters_registered', 'exporters_verified', 'exporters_unverified', 'contracts_uploaded', 'ppjk_registered', 'ppjk_verified', 'ppjk_unverified', 'commodity'],
+    ['2026-12-17', 298, 156, 167, 103, 26, 26, 0, 'Global'],
+  ]
+  const workbook = XLSX.utils.book_new()
+  const sheet = XLSX.utils.aoa_to_sheet(instructions)
+  sheet['!cols'] = [{ wch: 16 }, { wch: 23 }, { wch: 22 }, { wch: 24 }, { wch: 22 }, { wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 18 }]
+  XLSX.utils.book_append_sheet(workbook, sheet, 'Daily Report')
+  XLSX.writeFile(workbook, 'NADI-daily-report-template.xlsx')
+}
+
+function MetricCard({ title, value, caption, icon: Icon, accent, progress }: {
+  title: string; value: number; caption: string; icon: typeof Users; accent: string; progress?: number
+}) {
+  return (
+    <article className="metric-card">
+      <div className="metric-top"><span className="metric-icon" style={{ color: accent }}><Icon size={18} /></span><span className="metric-caption">{caption}</span></div>
+      <div className="metric-value">{formatNumber(value)}</div>
+      <div className="metric-bottom"><span>{title}</span>{progress !== undefined && <span className="metric-progress">{progress}% verified</span>}</div>
+      {progress !== undefined && <div className="progress-track"><span style={{ width: `${Math.min(progress, 100)}%` }} /></div>}
+    </article>
+  )
+}
+
+export default function NadiDashboard() {
+  const [reports, setReports] = useState<Report[]>([initialReport])
+  const [selectedDate, setSelectedDate] = useState(initialReport.date)
+  const [entity, setEntity] = useState('All entities')
+  const [commodity, setCommodity] = useState('Global')
+  const [message, setMessage] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const commodityReports = useMemo(() => reports.filter((report) => commodity === 'All commodities' || (report.commodity || 'Global') === commodity), [reports, commodity])
+  const dateChoices = useMemo(() => [...new Set(commodityReports.map((report) => report.date))].sort().reverse(), [commodityReports])
+  const active = commodityReports.find((report) => report.date === selectedDate) ?? commodityReports[0] ?? { ...initialReport, exportersRegistered: 0, exportersVerified: 0, exportersUnverified: 0, contracts: 0, ppjkRegistered: 0, ppjkVerified: 0, ppjkUnverified: 0 }
+  const verifiedPercent = active.exportersRegistered ? Math.round(active.exportersVerified / active.exportersRegistered * 100) : 0
+  const bars = [...commodityReports].sort((a, b) => a.date.localeCompare(b.date)).slice(-8).map((report) => ({
+    date: new Intl.DateTimeFormat('en', { day: '2-digit', month: 'short' }).format(new Date(`${report.date}T12:00:00`)),
+    exporters: report.exportersRegistered,
+    contracts: report.contracts,
+    ppjk: report.ppjkRegistered,
+  }))
+  const verification = [
+    { name: 'Verified', value: active.exportersVerified, color: 'var(--teal)' },
+    { name: 'Unverified', value: active.exportersUnverified, color: 'var(--coral)' },
+  ]
+
+  async function importWorkbook(file?: File) {
+    if (!file) return
+    try {
+      const data = await file.arrayBuffer()
+      const workbook = XLSX.read(data, { type: 'array', cellDates: true })
+      const sheet = workbook.Sheets['Daily Report'] ?? workbook.Sheets[workbook.SheetNames[0]]
+      if (!sheet) throw new Error('Sheet tidak ditemukan.')
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { range: 2, defval: '' })
+      const parsed: Report[] = rows.map((row) => {
+        const result: Partial<Report> = {}
+        for (const [header, value] of Object.entries(row)) {
+          const key = fieldKeys[normalizedHeader(header)]
+          if (!key) continue
+          if (key === 'date') result.date = excelDate(value)
+          else if (key === 'commodity') result.commodity = String(value || 'Global').trim()
+          else result[key] = Number(value || 0)
+        }
+        return result as Report
+      }).filter((row) => row.date && [row.exportersRegistered, row.exportersVerified, row.exportersUnverified, row.contracts, row.ppjkRegistered, row.ppjkVerified, row.ppjkUnverified].every(Number.isFinite))
+      if (!parsed.length) throw new Error('Tidak ada baris valid. Gunakan template NADI dan lengkapi tanggal serta angka di setiap kolom.')
+      const merged = new Map(reports.map((report) => [report.date, report]))
+      parsed.forEach((report) => merged.set(report.date, { ...initialReport, ...report }))
+      const next = [...merged.values()].sort((a, b) => a.date.localeCompare(b.date))
+      setReports(next)
+      setSelectedDate(parsed.at(-1)!.date)
+      setCommodity(parsed.at(-1)!.commodity || 'Global')
+      setMessage(`${parsed.length} laporan berhasil dimuat dari ${file.name}.`)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'File Excel tidak dapat dibaca.')
+    } finally {
+      if (inputRef.current) inputRef.current.value = ''
+    }
+  }
+
+  const shownExporters = entity === 'PPJK' ? active.ppjkRegistered : active.exportersRegistered
+  const shownVerified = entity === 'PPJK' ? active.ppjkVerified : active.exportersVerified
+  const shownUnverified = entity === 'PPJK' ? active.ppjkUnverified : active.exportersUnverified
+  const shownContracts = entity === 'PPJK' ? 0 : active.contracts
+  const shownPercent = shownExporters ? Math.round(shownVerified / shownExporters * 100) : 0
+
+  return (
+    <main className="dashboard-shell">
+      <aside className="sidebar">
+        <a className="brand" href="#overview" aria-label="NADI Portal beranda">
+          <span className="brand-mark"><Activity size={21} strokeWidth={2.2} /></span>
+          <span className="brand-copy"><strong>NADI<span>PORTAL</span></strong><small>DANANTARA SUMBERDAYA</small></span>
+        </a>
+        <div className="workspace-label">WORKSPACE</div>
+        <nav className="side-nav" aria-label="Navigasi utama">
+          <a className="nav-link active" href="#overview"><LayoutDashboard size={17} />Overview</a>
+          <a className="nav-link" href="#performance"><BarChart3 size={17} />Operations</a>
+          <a className="nav-link" href="#notes"><FileText size={17} />Daily report</a>
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="online-badge"><span /> Reporting status <b>LIVE</b></div>
+          <div className="sidebar-foot"><span>INTERNAL REPORTING</span><strong>PT Danantara Sumberdaya<br />Indonesia</strong></div>
+        </div>
+      </aside>
+
+      <section className="main-panel" id="overview">
+        <header className="topbar">
+          <div className="crumb"><span>PORTAL</span><span className="crumb-slash">/</span><strong>DAILY OPERATIONS</strong></div>
+          <div className="top-actions"><span className="top-date"><CalendarDays size={15} />{formatDate(selectedDate)}</span><button className="icon-button" aria-label="Notifications"><Bell size={17} /><i /></button><span className="avatar">DS</span></div>
+        </header>
+
+        <div className="content-wrap">
+          <section className="page-intro">
+            <div><div className="eyebrow"><span className="eyebrow-line" />OPERATION & EXPORT</div><h1>DASHBOARD NADI PORTAL</h1><p>Daily performance overview · <strong>{formatDate(selectedDate)}</strong> <span className="timezone">17.00 WIB</span></p></div>
+            <div className="intro-actions">
+              <button className="button button-secondary" onClick={downloadTemplate}><ArrowDownToLine size={16} />Download template</button>
+              <button className="button button-primary" onClick={() => inputRef.current?.click()}><Upload size={16} />Import Excel</button>
+              <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="sr-only" aria-label="Pilih file laporan Excel" onChange={(event) => void importWorkbook(event.target.files?.[0])} />
+            </div>
+          </section>
+
+          {message && <div className={`import-message ${message.includes('berhasil') ? 'success' : 'error'}`} role="status"><FileSpreadsheet size={16} />{message}<button onClick={() => setMessage('')} aria-label="Tutup pesan">×</button></div>}
+
+          <section className="filters" aria-label="Filter laporan">
+            <div className="filter-heading"><span className="filter-glyph"><Activity size={15} /></span><div><strong>REPORT FILTERS</strong><span>Refine this view</span></div></div>
+            <label className="filter-control"><span>Report date</span><span className="select-wrap"><CalendarDays size={14} /><select value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} aria-label="Filter tanggal laporan">{dateChoices.map((date) => <option key={date} value={date}>{formatDate(date)}</option>)}</select><ChevronDown size={14} /></span></label>
+            <label className="filter-control"><span>Entity</span><span className="select-wrap"><Users size={14} /><select value={entity} onChange={(event) => setEntity(event.target.value)} aria-label="Filter entitas"><option>All entities</option><option>Exporters</option><option>PPJK</option></select><ChevronDown size={14} /></span></label>
+            <label className="filter-control"><span>Commodity</span><span className="select-wrap"><Ship size={14} /><select value={commodity} onChange={(event) => { const nextCommodity = event.target.value; const available = reports.filter((report) => nextCommodity === 'All commodities' || (report.commodity || 'Global') === nextCommodity).sort((a, b) => b.date.localeCompare(a.date)); setCommodity(nextCommodity); if (available[0]) setSelectedDate(available[0].date) }} aria-label="Filter komoditas"><option>All commodities</option>{[...new Set(reports.map((report) => report.commodity || 'Global'))].sort().map((name) => <option key={name}>{name}</option>)}<option>Coal</option><option>Palm</option><option>Ferroalloys</option></select><ChevronDown size={14} /></span></label>
+            <button className="reset-filter" onClick={() => { const latest = [...reports].sort((a, b) => b.date.localeCompare(a.date))[0]; setSelectedDate(latest?.date || initialReport.date); setEntity('All entities'); setCommodity(reports.some((report) => report.commodity === 'Global') ? 'Global' : 'All commodities') }}><RefreshCw size={13} />Reset filters</button>
+            <div className="filter-note"><CircleHelp size={14} /><span>Commodity breakdown is being prepared.</span></div>
+          </section>
+
+          {commodityReports.length === 0 && <div className="import-message error" role="status"><CircleHelp size={16} />No {commodity} breakdown has been imported yet. Import an Excel report containing a matching commodity value, or select Global.</div>}
+
+          <div className="section-heading"><div><span className="section-kicker">AT A GLANCE</span><h2>Daily report</h2></div><div className="updated-label"><span className="status-dot" />CURRENT SNAPSHOT</div></div>
+          <section className="metric-grid" aria-label="Ringkasan metrik">
+            {entity !== 'PPJK' && <MetricCard title="Registered accounts" value={active.exportersRegistered} caption="EXPORTERS" icon={Users} accent="var(--teal)" />}
+            <MetricCard title="Verified accounts" value={shownVerified} caption="ACCOUNT STATUS" icon={BadgeCheck} accent="var(--teal)" progress={shownPercent} />
+            <MetricCard title="Unverified accounts" value={shownUnverified} caption="NEEDS REVIEW" icon={Clock3} accent="var(--coral)" />
+            {entity !== 'PPJK' && <MetricCard title="Contracts uploaded" value={shownContracts} caption="CONTRACTS" icon={FileText} accent="var(--navy)" />}
+            {entity === 'All entities' && <MetricCard title="PPJK registered" value={active.ppjkRegistered} caption="PPJK" icon={ShieldCheck} accent="var(--navy)" />}
+            {entity === 'PPJK' && <MetricCard title="PPJK registered" value={active.ppjkRegistered} caption="PPJK" icon={ShieldCheck} accent="var(--navy)" />}
+          </section>
+
+          <section className="chart-grid" id="performance">
+            <article className="panel chart-panel">
+              <div className="panel-heading"><div><span className="section-kicker">DAILY MOVEMENT</span><h3>Operational volume</h3></div><span className="panel-period"><CalendarDays size={13} /> Last {bars.length} reports</span></div>
+              <div className="chart-legend"><span><i className="legend-square teal" />Exporters</span><span><i className="legend-square navy" />Contracts</span><span><i className="legend-square sand" />PPJK</span></div>
+              <div className="volume-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={bars} margin={{ top: 12, right: 8, left: -18, bottom: 0 }} barGap={5}>
+                <CartesianGrid stroke="var(--grid)" vertical={false} strokeDasharray="3 5" />
+                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} dy={10} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 10 }} />
+                <Tooltip cursor={{ fill: 'var(--chart-hover)' }} contentStyle={{ border: '1px solid var(--border)', borderRadius: 10, background: 'var(--card)', color: 'var(--foreground)', fontSize: 12 }} />
+                <Bar dataKey="exporters" name="Exporters" fill="var(--teal)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="contracts" name="Contracts" fill="var(--navy)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="ppjk" name="PPJK" fill="var(--sand)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+              </BarChart></ResponsiveContainer></div>
+              <div className="chart-footnote"><span>Historical trend appears after importing multiple daily rows.</span><span className="chart-foot-icon"><BarChart3 size={14} />Daily totals</span></div>
+            </article>
+
+            <article className="panel verification-panel">
+              <div className="panel-heading"><div><span className="section-kicker">ACCOUNT HEALTH</span><h3>Exporter verification</h3></div><span className="round-icon"><ShieldCheck size={17} /></span></div>
+              <div className="donut-area"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={verification} dataKey="value" nameKey="name" innerRadius="70%" outerRadius="92%" paddingAngle={3} stroke="none">{verification.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie><Tooltip contentStyle={{ border: '1px solid var(--border)', borderRadius: 10, background: 'var(--card)', color: 'var(--foreground)', fontSize: 12 }} /></PieChart></ResponsiveContainer><div className="donut-center"><strong>{verifiedPercent}%</strong><span>verified</span></div></div>
+                <div className="donut-legend"><div><span><i className="legend-square teal" />Verified</span><strong>{formatNumber(active.exportersVerified)}</strong></div><div><span><i className="legend-square coral" />Unverified</span><strong>{formatNumber(active.exportersUnverified)}</strong></div><div className="legend-divider" /><div className="legend-total"><span>Registered</span><strong>{formatNumber(active.exportersRegistered)}</strong></div></div></div>
+              <div className="verification-note"><CircleHelp size={14} /><span>Verification totals may not equal registered accounts while the global report is being reconciled.</span></div>
+            </article>
+          </section>
+
+          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Use the NADI Excel template to import a new daily snapshot. Existing dates are replaced with the latest figures.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
+
+          <section className="notes-section" id="notes"><div className="section-heading notes-heading"><div><span className="section-kicker">REPORTING CONTEXT</span><h2>Notes & coordination</h2></div><span className="notes-count">05 ITEMS</span></div><div className="notes-grid">
+            <article className="note-card"><span className="note-index">01</span><p>Figures represent the current overall (global) NADI registration and contract upload status.</p></article>
+            <article className="note-card"><span className="note-index">02</span><p>Data has not yet been segregated by commodity: Coal, Palm, and Ferroalloys.</p></article>
+            <article className="note-card"><span className="note-index">03</span><p>Reporting is being refined to provide commodity-level exporter registrations, verification, and contract uploads.</p></article>
+            <article className="note-card"><span className="note-index">04</span><p>Helpdesk data and activity reporting are being coordinated and will be submitted separately.</p></article>
+            <article className="note-card note-card-wide"><span className="note-index">05</span><p>Coordination with BCG and IT is underway to enhance the NADI Reporting Dashboard with clearer, more accurate, integrated, and automated reporting for real-time monitoring and daily operational performance evaluation.</p></article>
+          </div></section>
+          <footer className="footer"><span>PT DANANTARA SUMBERDAYA INDONESIA</span><span>NADI · OPERATION & EXPORT <i /> CONFIDENTIAL</span></footer>
+        </div>
+      </section>
+    </main>
+  )
+}
