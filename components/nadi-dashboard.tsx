@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import { useMemo, useRef, useState } from 'react'
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, BadgeCheck, BarChart3,
@@ -110,8 +111,8 @@ export default function NadiDashboard() {
     ppjk: report.ppjkRegistered,
   }))
   const verification = [
-    { name: 'Verified', value: active.exportersVerified, color: 'var(--teal)' },
-    { name: 'Unverified', value: active.exportersUnverified, color: 'var(--coral)' },
+    { name: 'Verified', value: active.exportersVerified, color: 'var(--brand-red)' },
+    { name: 'Unverified', value: active.exportersUnverified, color: 'var(--brand-red)' },
   ]
 
   async function importWorkbook(file?: File) {
@@ -157,9 +158,9 @@ export default function NadiDashboard() {
   return (
     <main className="dashboard-shell">
       <aside className="sidebar">
-        <a className="brand" href="#overview" aria-label="NADI Portal beranda">
+        <a className="brand" href="#overview" aria-label="Dashboard Danantara Indonesia">
           <span className="brand-mark"><Activity size={21} strokeWidth={2.2} /></span>
-          <span className="brand-copy"><strong>NADI<span>PORTAL</span></strong><small>DANANTARA SUMBERDAYA</small></span>
+          <Image className="brand-logo" src="/logo-danantara.webp" alt="Danantara Indonesia" width={768} height={768} priority />
         </a>
         <div className="workspace-label">WORKSPACE</div>
         <nav className="side-nav" aria-label="Navigasi utama">
@@ -204,12 +205,12 @@ export default function NadiDashboard() {
 
           <div className="section-heading"><div><span className="section-kicker">AT A GLANCE</span><h2>Daily report</h2></div><div className="updated-label"><span className="status-dot" />CURRENT SNAPSHOT</div></div>
           <section className="metric-grid" aria-label="Ringkasan metrik">
-            {entity !== 'PPJK' && <MetricCard title="Registered accounts" value={active.exportersRegistered} caption="EXPORTERS" icon={Users} accent="var(--teal)" />}
-            <MetricCard title="Verified accounts" value={shownVerified} caption="ACCOUNT STATUS" icon={BadgeCheck} accent="var(--teal)" progress={shownPercent} />
-            <MetricCard title="Unverified accounts" value={shownUnverified} caption="NEEDS REVIEW" icon={Clock3} accent="var(--coral)" />
-            {entity !== 'PPJK' && <MetricCard title="Contracts uploaded" value={shownContracts} caption="CONTRACTS" icon={FileText} accent="var(--navy)" />}
-            {entity === 'All entities' && <MetricCard title="PPJK registered" value={active.ppjkRegistered} caption="PPJK" icon={ShieldCheck} accent="var(--navy)" />}
-            {entity === 'PPJK' && <MetricCard title="PPJK registered" value={active.ppjkRegistered} caption="PPJK" icon={ShieldCheck} accent="var(--navy)" />}
+            {entity !== 'PPJK' && <MetricCard title="Registered accounts" value={active.exportersRegistered} caption="EXPORTERS" icon={Users} accent="var(--brand-red)" />}
+            <MetricCard title="Verified accounts" value={shownVerified} caption="ACCOUNT STATUS" icon={BadgeCheck} accent="var(--brand-red)" progress={shownPercent} />
+            <MetricCard title="Unverified accounts" value={shownUnverified} caption="NEEDS REVIEW" icon={Clock3} accent="var(--brand-red)" />
+            {entity !== 'PPJK' && <MetricCard title="Contracts uploaded" value={shownContracts} caption="CONTRACTS" icon={FileText} accent="var(--ink)" />}
+            {entity === 'All entities' && <MetricCard title="PPJK registered" value={active.ppjkRegistered} caption="PPJK" icon={ShieldCheck} accent="var(--ink)" />}
+            {entity === 'PPJK' && <MetricCard title="PPJK registered" value={active.ppjkRegistered} caption="PPJK" icon={ShieldCheck} accent="var(--ink)" />}
           </section>
 
           <section className="chart-grid" id="performance">
@@ -221,9 +222,9 @@ export default function NadiDashboard() {
                 <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} dy={10} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 10 }} />
                 <Tooltip cursor={{ fill: 'var(--chart-hover)' }} contentStyle={{ border: '1px solid var(--border)', borderRadius: 10, background: 'var(--card)', color: 'var(--foreground)', fontSize: 12 }} />
-                <Bar dataKey="exporters" name="Exporters" fill="var(--teal)" radius={[4, 4, 0, 0]} maxBarSize={28} />
-                <Bar dataKey="contracts" name="Contracts" fill="var(--navy)" radius={[4, 4, 0, 0]} maxBarSize={28} />
-                <Bar dataKey="ppjk" name="PPJK" fill="var(--sand)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="exporters" name="Exporters" fill="var(--brand-red)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="contracts" name="Contracts" fill="var(--ink)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="ppjk" name="PPJK" fill="var(--slate)" radius={[4, 4, 0, 0]} maxBarSize={28} />
               </BarChart></ResponsiveContainer></div>
               <div className="chart-footnote"><span>Historical trend appears after importing multiple daily rows.</span><span className="chart-foot-icon"><BarChart3 size={14} />Daily totals</span></div>
             </article>
