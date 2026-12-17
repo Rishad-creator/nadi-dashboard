@@ -9,13 +9,9 @@ import {
 } from 'lucide-react'
 import {
   Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer,
-  XAxis, YAxis,
+  Tooltip, XAxis, YAxis,
 } from 'recharts'
 import * as XLSX from 'xlsx'
-import { getDailyNotes } from '@/app/actions/notes'
-import NotesEditor from '@/components/notes-editor'
-import SignOutButton from '@/components/sign-out-button'
-import { initialReportDate } from '@/lib/nadi-constants'
 
 type Report = {
   date: string
@@ -30,7 +26,7 @@ type Report = {
 }
 
 const initialReport: Report = {
-  date: initialReportDate, exportersRegistered: 298, exportersVerified: 156,
+  date: '2026-12-17', exportersRegistered: 298, exportersVerified: 156,
   exportersUnverified: 167, contracts: 103, ppjkRegistered: 26,
   ppjkVerified: 26, ppjkUnverified: 0, commodity: 'Global',
 }
@@ -96,27 +92,13 @@ function MetricCard({ title, value, caption, icon: Icon, accent, progress }: {
   )
 }
 
-type NadiDashboardProps = {
-  initialNotes: string[]
-  initialNotesUpdatedAt: string | null
-  userName: string
-  userEmail: string
-}
-
-export default function NadiDashboard({ initialNotes, initialNotesUpdatedAt, userName, userEmail }: NadiDashboardProps) {
+export default function NadiDashboard() {
   const [reports, setReports] = useState<Report[]>([initialReport])
   const [selectedDate, setSelectedDate] = useState(initialReport.date)
   const [entity, setEntity] = useState('All entities')
   const [commodity, setCommodity] = useState('Global')
   const [message, setMessage] = useState('')
-  const [hoveredBar, setHoveredBar] = useState<{ date: string; exporters: number; contracts: number; ppjk: number } | null>(null)
-  const [hoveredVerification, setHoveredVerification] = useState<{ name: string; value: number } | null>(null)
-  const [dailyNotes, setDailyNotes] = useState({ reportDate: initialReport.date, notes: initialNotes, updatedAt: initialNotesUpdatedAt })
-  const [notesLoading, setNotesLoading] = useState(false)
-  const [notesLoadError, setNotesLoadError] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
-  const notesRequestId = useRef(0)
-  const userInitials = userName.trim().split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase() || 'NA'
 
   const commodityReports = useMemo(() => reports.filter((report) => commodity === 'All commodities' || (report.commodity || 'Global') === commodity), [reports, commodity])
   const dateChoices = useMemo(() => [...new Set(commodityReports.map((report) => report.date))].sort().reverse(), [commodityReports])
@@ -130,28 +112,8 @@ export default function NadiDashboard({ initialNotes, initialNotesUpdatedAt, use
   }))
   const verification = [
     { name: 'Verified', value: active.exportersVerified, color: 'var(--brand-red)' },
-    { name: 'Unverified', value: active.exportersUnverified, color: 'var(--slate)' }
+    { name: 'Unverified', value: active.exportersUnverified, color: 'var(--brand-red)' },
   ]
-
-  async function changeReportDate(nextDate: string) {
-    setSelectedDate(nextDate)
-    setNotesLoadError('')
-    setNotesLoading(true)
-    setDailyNotes({ reportDate: nextDate, notes: [], updatedAt: null })
-    const requestId = ++notesRequestId.current
-
-    try {
-      const result = await getDailyNotes(nextDate)
-      if (requestId !== notesRequestId.current) return
-      setDailyNotes({ reportDate: nextDate, notes: result.notes, updatedAt: result.updatedAt })
-    } catch {
-      if (requestId !== notesRequestId.current) return
-      setDailyNotes({ reportDate: nextDate, notes: [], updatedAt: null })
-      setNotesLoadError('Notes for this report date could not be loaded.')
-    } finally {
-      if (requestId === notesRequestId.current) setNotesLoading(false)
-    }
-  }
 
   async function importWorkbook(file?: File) {
     if (!file) return
@@ -177,7 +139,7 @@ export default function NadiDashboard({ initialNotes, initialNotesUpdatedAt, use
       parsed.forEach((report) => merged.set(report.date, { ...initialReport, ...report }))
       const next = [...merged.values()].sort((a, b) => a.date.localeCompare(b.date))
       setReports(next)
-      await changeReportDate(parsed.at(-1)!.date)
+      setSelectedDate(parsed.at(-1)!.date)
       setCommodity(parsed.at(-1)!.commodity || 'Global')
       setMessage(`${parsed.length} laporan berhasil dimuat dari ${file.name}.`)
     } catch (error) {
@@ -215,7 +177,7 @@ export default function NadiDashboard({ initialNotes, initialNotesUpdatedAt, use
       <section className="main-panel" id="overview">
         <header className="topbar">
           <div className="crumb"><span>PORTAL</span><span className="crumb-slash">/</span><strong>DAILY OPERATIONS</strong></div>
-          <div className="top-actions"><span className="top-date"><CalendarDays size={15} />{formatDate(selectedDate)}</span><span className="signed-in-email" title={userEmail}>{userEmail}</span><button className="icon-button" aria-label="Notifications"><Bell size={17} /><i /></button><span className="avatar" aria-hidden="true" title={`Signed in as ${userName}`}>{userInitials}</span><SignOutButton /></div>
+          <div className="top-actions"><span className="top-date"><CalendarDays size={15} />{formatDate(selectedDate)}</span><button className="icon-button" aria-label="Notifications"><Bell size={17} /><i /></button><span className="avatar">DS</span></div>
         </header>
 
         <div className="content-wrap">
@@ -232,10 +194,10 @@ export default function NadiDashboard({ initialNotes, initialNotesUpdatedAt, use
 
           <section className="filters" aria-label="Filter laporan">
             <div className="filter-heading"><span className="filter-glyph"><Activity size={15} /></span><div><strong>REPORT FILTERS</strong><span>Refine this view</span></div></div>
-            <label className="filter-control"><span>Report date</span><span className="select-wrap"><CalendarDays size={14} /><select value={selectedDate} onChange={(event) => void changeReportDate(event.target.value)} aria-label="Filter tanggal laporan">{dateChoices.map((date) => <option key={date} value={date}>{formatDate(date)}</option>)}</select><ChevronDown size={14} /></span></label>
+            <label className="filter-control"><span>Report date</span><span className="select-wrap"><CalendarDays size={14} /><select value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} aria-label="Filter tanggal laporan">{dateChoices.map((date) => <option key={date} value={date}>{formatDate(date)}</option>)}</select><ChevronDown size={14} /></span></label>
             <label className="filter-control"><span>Entity</span><span className="select-wrap"><Users size={14} /><select value={entity} onChange={(event) => setEntity(event.target.value)} aria-label="Filter entitas"><option>All entities</option><option>Exporters</option><option>PPJK</option></select><ChevronDown size={14} /></span></label>
-            <label className="filter-control"><span>Commodity</span><span className="select-wrap"><Ship size={14} /><select value={commodity} onChange={(event) => { const nextCommodity = event.target.value; const available = reports.filter((report) => nextCommodity === 'All commodities' || (report.commodity || 'Global') === nextCommodity).sort((a, b) => b.date.localeCompare(a.date)); setCommodity(nextCommodity); if (available[0]) void changeReportDate(available[0].date) }} aria-label="Filter komoditas"><option>All commodities</option>{[...new Set(reports.map((report) => report.commodity || 'Global'))].sort().map((name) => <option key={name}>{name}</option>)}<option>Coal</option><option>Palm</option><option>Ferroalloys</option></select><ChevronDown size={14} /></span></label>
-            <button className="reset-filter" onClick={() => { const latest = [...reports].sort((a, b) => b.date.localeCompare(a.date))[0]; void changeReportDate(latest?.date || initialReport.date); setEntity('All entities'); setCommodity(reports.some((report) => report.commodity === 'Global') ? 'Global' : 'All commodities') }}><RefreshCw size={13} />Reset filters</button>
+            <label className="filter-control"><span>Commodity</span><span className="select-wrap"><Ship size={14} /><select value={commodity} onChange={(event) => { const nextCommodity = event.target.value; const available = reports.filter((report) => nextCommodity === 'All commodities' || (report.commodity || 'Global') === nextCommodity).sort((a, b) => b.date.localeCompare(a.date)); setCommodity(nextCommodity); if (available[0]) setSelectedDate(available[0].date) }} aria-label="Filter komoditas"><option>All commodities</option>{[...new Set(reports.map((report) => report.commodity || 'Global'))].sort().map((name) => <option key={name}>{name}</option>)}<option>Coal</option><option>Palm</option><option>Ferroalloys</option></select><ChevronDown size={14} /></span></label>
+            <button className="reset-filter" onClick={() => { const latest = [...reports].sort((a, b) => b.date.localeCompare(a.date))[0]; setSelectedDate(latest?.date || initialReport.date); setEntity('All entities'); setCommodity(reports.some((report) => report.commodity === 'Global') ? 'Global' : 'All commodities') }}><RefreshCw size={13} />Reset filters</button>
             <div className="filter-note"><CircleHelp size={14} /><span>Commodity breakdown is being prepared.</span></div>
           </section>
 
@@ -255,40 +217,35 @@ export default function NadiDashboard({ initialNotes, initialNotesUpdatedAt, use
             <article className="panel chart-panel">
               <div className="panel-heading"><div><span className="section-kicker">DAILY MOVEMENT</span><h3>Operational volume</h3></div><span className="panel-period"><CalendarDays size={13} /> Last {bars.length} reports</span></div>
               <div className="chart-legend"><span><i className="legend-square teal" />Exporters</span><span><i className="legend-square navy" />Contracts</span><span><i className="legend-square sand" />PPJK</span></div>
-              <div className="volume-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={bars} margin={{ top: 12, right: 8, left: -18, bottom: 0 }} barGap={5} onMouseLeave={() => setHoveredBar(null)}>
+              <div className="volume-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={bars} margin={{ top: 12, right: 8, left: -18, bottom: 0 }} barGap={5}>
                 <CartesianGrid stroke="var(--grid)" vertical={false} strokeDasharray="3 5" />
                 <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} dy={10} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 10 }} />
-                <Bar dataKey="exporters" name="Exporters" fill="var(--brand-red)" radius={[4, 4, 0, 0]} maxBarSize={28} onMouseEnter={(_, index) => setHoveredBar(bars[index] ?? null)} />
-                <Bar dataKey="contracts" name="Contracts" fill="var(--ink)" radius={[4, 4, 0, 0]} maxBarSize={28} onMouseEnter={(_, index) => setHoveredBar(bars[index] ?? null)} />
-                <Bar dataKey="ppjk" name="PPJK" fill="var(--slate)" radius={[4, 4, 0, 0]} maxBarSize={28} onMouseEnter={(_, index) => setHoveredBar(bars[index] ?? null)} />
+                <Tooltip cursor={{ fill: 'var(--chart-hover)' }} contentStyle={{ border: '1px solid var(--border)', borderRadius: 10, background: 'var(--card)', color: 'var(--foreground)', fontSize: 12 }} />
+                <Bar dataKey="exporters" name="Exporters" fill="var(--brand-red)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="contracts" name="Contracts" fill="var(--ink)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="ppjk" name="PPJK" fill="var(--slate)" radius={[4, 4, 0, 0]} maxBarSize={28} />
               </BarChart></ResponsiveContainer></div>
-              <div className="chart-hover-info" aria-live="polite">
-                {hoveredBar ? <><strong>{hoveredBar.date}</strong><span>Exporters <b>{formatNumber(hoveredBar.exporters)}</b></span><span>Contracts <b>{formatNumber(hoveredBar.contracts)}</b></span><span>PPJK <b>{formatNumber(hoveredBar.ppjk)}</b></span></> : <span>Hover over a bar to see daily totals.</span>}
-              </div>
               <div className="chart-footnote"><span>Historical trend appears after importing multiple daily rows.</span><span className="chart-foot-icon"><BarChart3 size={14} />Daily totals</span></div>
             </article>
 
             <article className="panel verification-panel">
               <div className="panel-heading"><div><span className="section-kicker">ACCOUNT HEALTH</span><h3>Exporter verification</h3></div><span className="round-icon"><ShieldCheck size={17} /></span></div>
-              <div className="donut-area"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={verification} dataKey="value" nameKey="name" innerRadius="70%" outerRadius="92%" paddingAngle={3} stroke="none" onMouseEnter={(_, index) => setHoveredVerification(verification[index] ?? null)} onMouseLeave={() => setHoveredVerification(null)}>{verification.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie></PieChart></ResponsiveContainer><div className="donut-center"><strong>{verifiedPercent}%</strong><span>verified</span></div></div>
+              <div className="donut-area"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={verification} dataKey="value" nameKey="name" innerRadius="70%" outerRadius="92%" paddingAngle={3} stroke="none">{verification.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie><Tooltip contentStyle={{ border: '1px solid var(--border)', borderRadius: 10, background: 'var(--card)', color: 'var(--foreground)', fontSize: 12 }} /></PieChart></ResponsiveContainer><div className="donut-center"><strong>{verifiedPercent}%</strong><span>verified</span></div></div>
                 <div className="donut-legend"><div><span><i className="legend-square teal" />Verified</span><strong>{formatNumber(active.exportersVerified)}</strong></div><div><span><i className="legend-square coral" />Unverified</span><strong>{formatNumber(active.exportersUnverified)}</strong></div><div className="legend-divider" /><div className="legend-total"><span>Registered</span><strong>{formatNumber(active.exportersRegistered)}</strong></div></div></div>
-              <div className="donut-hover-info" aria-live="polite">{hoveredVerification ? <><span>{hoveredVerification.name}</span><strong>{formatNumber(hoveredVerification.value)}</strong></> : <span>Hover over a segment to see its total.</span>}</div>
               <div className="verification-note"><CircleHelp size={14} /><span>Verification totals may not equal registered accounts while the global report is being reconciled.</span></div>
             </article>
           </section>
 
           <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Use the NADI Excel template to import a new daily snapshot. Existing dates are replaced with the latest figures.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
 
-          <NotesEditor
-            key={`${selectedDate}-${dailyNotes.reportDate}-${dailyNotes.updatedAt ?? 'none'}`}
-            reportDate={selectedDate}
-            initialNotes={dailyNotes.reportDate === selectedDate ? dailyNotes.notes : []}
-            updatedAt={dailyNotes.reportDate === selectedDate ? dailyNotes.updatedAt : null}
-            loading={notesLoading}
-            loadError={notesLoadError}
-            onRetry={() => void changeReportDate(selectedDate)}
-          />
+          <section className="notes-section" id="notes"><div className="section-heading notes-heading"><div><span className="section-kicker">REPORTING CONTEXT</span><h2>Notes & coordination</h2></div><span className="notes-count">05 ITEMS</span></div><div className="notes-grid">
+            <article className="note-card"><span className="note-index">01</span><p>Figures represent the current overall (global) NADI registration and contract upload status.</p></article>
+            <article className="note-card"><span className="note-index">02</span><p>Data has not yet been segregated by commodity: Coal, Palm, and Ferroalloys.</p></article>
+            <article className="note-card"><span className="note-index">03</span><p>Reporting is being refined to provide commodity-level exporter registrations, verification, and contract uploads.</p></article>
+            <article className="note-card"><span className="note-index">04</span><p>Helpdesk data and activity reporting are being coordinated and will be submitted separately.</p></article>
+            <article className="note-card note-card-wide"><span className="note-index">05</span><p>Coordination with BCG and IT is underway to enhance the NADI Reporting Dashboard with clearer, more accurate, integrated, and automated reporting for real-time monitoring and daily operational performance evaluation.</p></article>
+          </div></section>
           <footer className="footer"><span>PT DANANTARA SUMBERDAYA INDONESIA</span><span>NADI · OPERATION & EXPORT <i /> CONFIDENTIAL</span></footer>
         </div>
       </section>
