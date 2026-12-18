@@ -2,6 +2,7 @@
 
 import Image from 'next/image'
 import { useMemo, useRef, useState } from 'react'
+import useSWR from 'swr'
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, BadgeCheck, BarChart3,
   Bell, CalendarDays, Check, ChevronDown, CircleHelp, Clock3, FileSpreadsheet,
@@ -13,7 +14,7 @@ import {
 } from 'recharts'
 import * as XLSX from 'xlsx'
 import { getDailyNotes } from '@/app/actions/notes'
-import { addExcelImport, deleteExcelImport } from '@/app/actions/excel-imports'
+import { addExcelImport, deleteExcelImport, getExcelImportData } from '@/app/actions/excel-imports'
 import type { ImportedExcelFile, ImportedReportRow } from '@/lib/report-imports'
 import NotesEditor from '@/components/notes-editor'
 import { initialReportDate } from '@/lib/nadi-constants'
@@ -95,8 +96,18 @@ type NadiDashboardProps = {
 }
 
 export default function NadiDashboard({ initialReports, initialImports, initialNotes, initialNotesUpdatedAt }: NadiDashboardProps) {
-  const [reports, setReports] = useState<Report[]>(initialReports.length ? initialReports : [initialReport])
-  const [importFiles, setImportFiles] = useState(initialImports)
+  const { data: importData, mutate: mutateImportData, error: importSyncError } = useSWR(
+    'nadi-excel-import-data',
+    getExcelImportData,
+    {
+      fallbackData: { reports: initialReports, files: initialImports },
+      refreshInterval: 5000,
+      revalidateOnFocus: true,
+      revalidateOnReconnect: true,
+    },
+  )
+  const reports = importData?.reports ?? initialReports
+  const importFiles = importData?.files ?? initialImports
   const [isImporting, setIsImporting] = useState(false)
   const [deletingImportId, setDeletingImportId] = useState<string | null>(null)
   const [selectedDate, setSelectedDate] = useState(initialReport.date)
@@ -170,8 +181,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialN
       if (!parsed.length) throw new Error('Tidak ada baris valid. Gunakan template NADI dan lengkapi tanggal serta angka di setiap kolom.')
 
       const result = await addExcelImport(file.name, parsed)
-      setReports(result.reports.length ? result.reports : [initialReport])
-      setImportFiles(result.files)
+      await mutateImportData(result, { revalidate: false })
       const latest = [...parsed].sort((a, b) => a.date.localeCompare(b.date)).at(-1)!
       setCommodity(latest.commodity || 'Global')
       await changeReportDate(latest.date)
@@ -189,8 +199,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialN
     setDeletingImportId(file.id)
     try {
       const result = await deleteExcelImport(file.id)
-      setReports(result.reports)
-      setImportFiles(result.files)
+      await mutateImportData(result, { revalidate: false })
       const nextCommodity = result.reports.some((report) => report.commodity === commodity) ? commodity : 'All commodities'
       const available = result.reports.filter((report) => nextCommodity === 'All commodities' || report.commodity === nextCommodity)
       const nextDate = available.some((report) => report.date === selectedDate)
@@ -300,7 +309,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialN
           <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>New imports are added to previous totals for the same date and commodity. Delete an incorrect import to remove only its values.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
 
           <section className="imports-panel" aria-labelledby="imports-heading">
-            <div className="imports-heading"><div><span className="section-kicker">UPLOAD HISTORY</span><h3 id="imports-heading">Imported Excel files</h3></div><span className="imports-count">{importFiles.length} {importFiles.length === 1 ? 'file' : 'files'}</span></div>
+            <div className="imports-heading"><div><span className="section-kicker">UPLOAD HISTORY</span><h3 id="imports-heading">Imported Excel files</h3></div><div className="imports-heading-meta"><span className={`imports-sync${importSyncError ? ' is-error' : ''}`} aria-live="polite">{importSyncError ? 'Live sync unavailable' : 'Live sync · 5 sec'}</span><span className="imports-count">{importFiles.length} {importFiles.length === 1 ? 'file' : 'files'}</span></div></div>
             {importFiles.length ? <ul className="imports-list">
               {importFiles.map((file) => <li className="import-file" key={file.id}>
                 <span className="import-file-icon"><FileSpreadsheet size={17} /></span>
