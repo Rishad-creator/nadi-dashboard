@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import useSWR from 'swr'
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, BadgeCheck, BarChart3,
@@ -125,6 +125,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
   const [notesLoadError, setNotesLoadError] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const notesRequestId = useRef(0)
+  const newestImportId = useRef<string | null>(initialImports[0]?.id ?? null)
   const commodityReports = useMemo(() => reports.filter((report) => commodity === 'All commodities' || (report.commodity || 'Global') === commodity), [reports, commodity])
   const dateChoices = useMemo(() => [...new Set(commodityReports.map((report) => report.date))].sort().reverse(), [commodityReports])
   const active = commodityReports.find((report) => report.date === selectedDate) ?? commodityReports[0] ?? { ...initialReport, exportersRegistered: 0, exportersVerified: 0, exportersUnverified: 0, contracts: 0, ppjkRegistered: 0, ppjkVerified: 0, ppjkUnverified: 0 }
@@ -160,6 +161,16 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
     }
   }
 
+  const incomingLatestImport = importData?.files[0]
+  const incomingLatestReport = importData?.latestReport
+
+  useEffect(() => {
+    if (!incomingLatestImport || !incomingLatestReport || incomingLatestImport.id === newestImportId.current) return
+    newestImportId.current = incomingLatestImport.id
+    setCommodity(incomingLatestReport.commodity || 'Global')
+    void changeReportDate(incomingLatestReport.date)
+  }, [incomingLatestImport?.id, incomingLatestReport?.date, incomingLatestReport?.commodity])
+
   async function importWorkbook(file?: File) {
     if (!file) return
     setIsImporting(true)
@@ -167,7 +178,16 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
       if (!/\.(xlsx|xls|csv)$/i.test(file.name)) throw new Error('Pilih file Excel (.xlsx, .xls) atau CSV.')
       if (file.size > 10 * 1024 * 1024) throw new Error('Ukuran file maksimal 10 MB.')
       const data = await file.arrayBuffer()
-      const workbook = XLSX.read(data, { type: 'array', cellDates: true })
+      let workbook: XLSX.WorkBook
+      try {
+        workbook = XLSX.read(data, { type: 'array', cellDates: true })
+      } catch (error) {
+        const details = error instanceof Error ? error.message : ''
+        if (/encrypted|password|ECMA-376/i.test(details)) {
+          throw new Error('File Excel ini dilindungi kata sandi/enkripsi. Simpan salinan .xlsx tanpa password, lalu upload ulang.')
+        }
+        throw error
+      }
       const sheet = workbook.Sheets['Daily Report'] ?? workbook.Sheets[workbook.SheetNames[0]]
       if (!sheet) throw new Error('Sheet tidak ditemukan.')
       const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { range: 2, defval: '' })
@@ -185,6 +205,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
       if (!parsed.length) throw new Error('Tidak ada baris valid. Gunakan template NADI dan lengkapi tanggal serta angka di setiap kolom.')
 
       const result = await addExcelImport(file.name, parsed)
+      newestImportId.current = result.files[0]?.id ?? newestImportId.current
       await mutateImportData(result, { revalidate: false })
       const latest = result.latestReport ?? parsed.at(-1)!
       setCommodity(latest.commodity || 'Global')
@@ -203,6 +224,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
     setDeletingImportId(file.id)
     try {
       const result = await deleteExcelImport(file.id)
+      newestImportId.current = result.files[0]?.id ?? null
       await mutateImportData(result, { revalidate: false })
       const nextCommodity = result.reports.some((report) => report.commodity === commodity) ? commodity : 'All commodities'
       const available = result.reports.filter((report) => nextCommodity === 'All commodities' || report.commodity === nextCommodity)
