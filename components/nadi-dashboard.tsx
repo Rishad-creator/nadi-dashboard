@@ -315,7 +315,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialN
             {importFiles.length ? <ul className="imports-list">
               {importFiles.map((file) => <li className="import-file" key={file.id}>
                 <span className="import-file-icon"><FileSpreadsheet size={17} /></span>
-                <span className="import-file-details"><strong title={file.filename}>{file.filename}</strong><span>{file.rowCount} rows · {new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(file.createdAt))} · {file.uploadedBy}</span></span>
+                <span className="import-file-details"><strong title={file.filename}>{file.filename}</strong><span>{file.rowCount} rows · {new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(file.createdAt))} · {file.uploadedBy}</span></span>
                 <button className="import-delete" type="button" disabled={deletingImportId !== null} onClick={() => void removeImport(file)} aria-label={`Delete import ${file.filename}`}><Trash2 size={14} />{deletingImportId === file.id ? 'Deleting…' : 'Delete'}</button>
               </li>)}
             </ul> : <p className="imports-empty">No Excel files have been imported yet.</p>}
