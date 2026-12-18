@@ -96,6 +96,7 @@ type NadiDashboardProps = {
 }
 
 export default function NadiDashboard({ initialReports, initialImports, initialNotes, initialNotesUpdatedAt }: NadiDashboardProps) {
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null)
   const { data: importData, mutate: mutateImportData, error: importSyncError } = useSWR(
     'nadi-excel-import-data',
     getExcelImportData,
@@ -104,6 +105,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialN
       refreshInterval: 5000,
       revalidateOnFocus: true,
       revalidateOnReconnect: true,
+      onSuccess: () => setLastSyncedAt(new Date()),
     },
   )
   const reports = importData?.reports ?? initialReports
@@ -309,7 +311,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialN
           <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>New imports are added to previous totals for the same date and commodity. Delete an incorrect import to remove only its values.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
 
           <section className="imports-panel" aria-labelledby="imports-heading">
-            <div className="imports-heading"><div><span className="section-kicker">UPLOAD HISTORY</span><h3 id="imports-heading">Imported Excel files</h3></div><div className="imports-heading-meta"><span className={`imports-sync${importSyncError ? ' is-error' : ''}`} aria-live="polite">{importSyncError ? 'Live sync unavailable' : 'Live sync · 5 sec'}</span><span className="imports-count">{importFiles.length} {importFiles.length === 1 ? 'file' : 'files'}</span></div></div>
+            <div className="imports-heading"><div><span className="section-kicker">UPLOAD HISTORY</span><h3 id="imports-heading">Imported Excel files</h3></div><div className="imports-heading-meta"><span className={`imports-sync${importSyncError ? ' is-error' : ''}`} aria-live="polite">{importSyncError ? 'Live sync unavailable' : 'Live sync · 5 sec'}</span><span className="imports-sync-time" aria-live="polite">{lastSyncedAt ? `Sinkronisasi terakhir: ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(lastSyncedAt)} WIB` : 'Sinkronisasi terakhir: menunggu…'}</span><span className="imports-count">{importFiles.length} {importFiles.length === 1 ? 'file' : 'files'}</span></div></div>
             {importFiles.length ? <ul className="imports-list">
               {importFiles.map((file) => <li className="import-file" key={file.id}>
                 <span className="import-file-icon"><FileSpreadsheet size={17} /></span>
