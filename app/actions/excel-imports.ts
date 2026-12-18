@@ -64,17 +64,21 @@ export async function getExcelImportData() {
     .from(excelImports)
     .orderBy(desc(excelImports.createdAt))
 
-  const totals = new Map<string, ImportedReportRow>()
-  for (const record of records) {
-    for (const row of readStoredRows(record.rows)) {
+  const normalizedRecords = records.map((record) => ({
+    ...record,
+    rows: readStoredRows(record.rows),
+  }))
+  const latestReport = normalizedRecords.find(({ rows }) => rows.length > 0)?.rows.at(-1) ?? null
+  const reportsByDateAndCommodity = new Map<string, ImportedReportRow>()
+
+  for (const { rows } of normalizedRecords) {
+    for (const row of [...rows].reverse()) {
       const key = `${row.date}\u0000${row.commodity}`
-      const total = totals.get(key) ?? { ...row, ...Object.fromEntries(metricKeys.map((metric) => [metric, 0])) } as ImportedReportRow
-      for (const metric of metricKeys) total[metric] += row[metric]
-      totals.set(key, total)
+      if (!reportsByDateAndCommodity.has(key)) reportsByDateAndCommodity.set(key, row)
     }
   }
 
-  const files: ImportedExcelFile[] = records.map(({ id, filename, rowCount, uploadedBy, createdAt }) => ({
+  const files: ImportedExcelFile[] = normalizedRecords.map(({ id, filename, rowCount, uploadedBy, createdAt }) => ({
     id,
     filename,
     rowCount,
@@ -83,7 +87,8 @@ export async function getExcelImportData() {
   }))
 
   return {
-    reports: [...totals.values()].sort((a, b) => a.date.localeCompare(b.date) || a.commodity.localeCompare(b.commodity)),
+    reports: [...reportsByDateAndCommodity.values()].sort((a, b) => a.date.localeCompare(b.date) || a.commodity.localeCompare(b.commodity)),
+    latestReport,
     files,
   }
 }

@@ -64,7 +64,7 @@ function formatNumber(value: number) { return new Intl.NumberFormat('en-US').for
 function downloadTemplate() {
   const instructions = [
     ['NADI PORTAL — DAILY REPORT TEMPLATE'],
-    ['Isi satu baris per tanggal laporan. Header harus dipertahankan; kolom commodity opsional.'],
+    ['Isi satu baris per tanggal laporan. Baris terakhir menjadi laporan terbaru; nilai untuk tanggal dan komoditas sama menggantikan impor sebelumnya, bukan dijumlahkan. Header harus dipertahankan; commodity opsional.'],
     ['date', 'exporters_registered', 'exporters_verified', 'exporters_unverified', 'contracts_uploaded', 'ppjk_registered', 'ppjk_verified', 'ppjk_unverified', 'commodity'],
     ['2026-12-17', 298, 156, 167, 103, 26, 26, 0, 'Global'],
   ]
@@ -103,7 +103,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
     'nadi-excel-import-data',
     getExcelImportData,
     {
-      fallbackData: { reports: initialReports, files: initialImports },
+      fallbackData: { reports: initialReports, latestReport: null, files: initialImports },
       refreshInterval: 5000,
       revalidateOnFocus: true,
       revalidateOnReconnect: true,
@@ -186,11 +186,10 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
 
       const result = await addExcelImport(file.name, parsed)
       await mutateImportData(result, { revalidate: false })
-      const latestImported = parsed.reduce((latest, row) => row.date > latest.date ? row : latest)
-      const latest = result.reports.find((report) => report.date === latestImported.date && report.commodity === latestImported.commodity) ?? latestImported
+      const latest = result.latestReport ?? parsed.at(-1)!
       setCommodity(latest.commodity || 'Global')
       await changeReportDate(latest.date)
-      setMessage(`${parsed.length} baris berhasil ditambahkan dari ${file.name}. Tampilan diperbarui ke ${formatDate(latest.date)}; nilai dijumlahkan dengan impor sebelumnya.`)
+      setMessage(`${parsed.length} baris berhasil diimpor dari ${file.name}. Baris terakhir (${formatDate(latest.date)}) ditampilkan; nilai untuk tanggal dan komoditas sama menggantikan impor sebelumnya.`)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'File Excel tidak dapat dibaca.')
     } finally {
@@ -200,7 +199,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
   }
 
   async function removeImport(file: ImportedExcelFile) {
-    if (!window.confirm(`Hapus impor “${file.filename}”? Nilai laporan dari file ini juga akan dikurangi.`)) return
+    if (!window.confirm(`Hapus impor “${file.filename}”? Nilai laporan akan kembali mengikuti impor terbaru yang masih tersimpan.`)) return
     setDeletingImportId(file.id)
     try {
       const result = await deleteExcelImport(file.id)
@@ -212,7 +211,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
         : [...available].sort((a, b) => b.date.localeCompare(a.date))[0]?.date || initialReport.date
       setCommodity(nextCommodity)
       await changeReportDate(nextDate)
-      setMessage(`Impor ${file.filename} berhasil dihapus; total laporan telah diperbarui.`)
+      setMessage(`Impor ${file.filename} berhasil dihapus; nilai tersisa mengikuti impor terbaru per tanggal dan komoditas.`)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Impor tidak dapat dihapus.')
     } finally {
@@ -311,7 +310,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
             </article>
           </section>
 
-          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>New imports are added to previous totals for the same date and commodity. Delete an incorrect import to remove only its values.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
+          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Each import replaces earlier values for the same date and commodity. The final spreadsheet row is shown as the latest report.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
 
           <section className="imports-panel" aria-labelledby="imports-heading">
             <div className="imports-heading"><div><span className="section-kicker">UPLOAD HISTORY</span><h3 id="imports-heading">Imported Excel files</h3></div><div className="imports-heading-meta"><span className={`imports-sync${importSyncError ? ' is-error' : ''}`} aria-live="polite">{importSyncError ? 'Live sync unavailable' : 'Live sync · 5 sec'}</span><span className="imports-sync-time" aria-live="polite">{lastSyncedAt ? `Sinkronisasi terakhir: ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(lastSyncedAt)} WIB` : 'Sinkronisasi terakhir: menunggu…'}</span><span className="imports-count">{importFiles.length} {importFiles.length === 1 ? 'file' : 'files'}</span></div></div>
