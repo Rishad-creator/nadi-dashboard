@@ -189,7 +189,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialN
     setDeletingImportId(file.id)
     try {
       const result = await deleteExcelImport(file.id)
-      setReports(result.reports.length ? result.reports : [initialReport])
+      setReports(result.reports)
       setImportFiles(result.files)
       const nextCommodity = result.reports.some((report) => report.commodity === commodity) ? commodity : 'All commodities'
       const available = result.reports.filter((report) => nextCommodity === 'All commodities' || report.commodity === nextCommodity)
@@ -258,7 +258,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialN
             <div className="filter-note"><CircleHelp size={14} /><span>Commodity breakdown is being prepared.</span></div>
           </section>
 
-          {commodityReports.length === 0 && <div className="import-message error" role="status"><CircleHelp size={16} />No {commodity} breakdown has been imported yet. Import an Excel report containing a matching commodity value, or select Global.</div>}
+          {commodityReports.length === 0 && <div className="import-message error" role="status"><CircleHelp size={16} />{reports.length === 0 ? 'No reports remain. Import an Excel file to populate this dashboard.' : `No ${commodity} breakdown has been imported yet. Import a matching report or select another commodity.`}</div>}
 
           <div className="section-heading"><div><span className="section-kicker">AT A GLANCE</span><h2>Daily report</h2></div><div className="updated-label"><span className="status-dot" />CURRENT SNAPSHOT</div></div>
           <section className="metric-grid" aria-label="Ringkasan metrik">
