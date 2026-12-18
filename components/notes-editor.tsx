@@ -63,7 +63,7 @@ export default function NotesEditor({ reportDate, initialNotes, updatedAt, loadi
   }
 
   const updatedLabel = lastUpdatedAt
-    ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(lastUpdatedAt))
+    ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(lastUpdatedAt))
     : null
 
   return (
