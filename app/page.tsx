@@ -5,15 +5,17 @@ import { getExcelImportData } from '@/app/actions/excel-imports'
 import { initialReportDate } from '@/lib/nadi-constants'
 
 async function PublicDashboard() {
-  const [notes, importData] = await Promise.all([
-    getDailyNotes(initialReportDate),
-    getExcelImportData(),
-  ])
+  const importData = await getExcelImportData()
+  const latestReport = [...importData.reports].sort((a, b) => b.date.localeCompare(a.date))[0]
+  const selectedDate = latestReport?.date ?? initialReportDate
+  const notes = await getDailyNotes(selectedDate)
 
   return (
     <NadiDashboard
       initialReports={importData.reports}
       initialImports={importData.files}
+      initialSelectedDate={selectedDate}
+      initialCommodity={latestReport?.commodity || 'Global'}
       initialNotes={notes.notes}
       initialNotesUpdatedAt={notes.updatedAt}
     />

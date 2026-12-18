@@ -91,11 +91,13 @@ function MetricCard({ title, value, caption, icon: Icon, accent, progress }: {
 type NadiDashboardProps = {
   initialReports: ImportedReportRow[]
   initialImports: ImportedExcelFile[]
+  initialSelectedDate: string
+  initialCommodity: string
   initialNotes: string[]
   initialNotesUpdatedAt: string | null
 }
 
-export default function NadiDashboard({ initialReports, initialImports, initialNotes, initialNotesUpdatedAt }: NadiDashboardProps) {
+export default function NadiDashboard({ initialReports, initialImports, initialSelectedDate, initialCommodity, initialNotes, initialNotesUpdatedAt }: NadiDashboardProps) {
   const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null)
   const { data: importData, mutate: mutateImportData, error: importSyncError } = useSWR(
     'nadi-excel-import-data',
@@ -112,13 +114,13 @@ export default function NadiDashboard({ initialReports, initialImports, initialN
   const importFiles = importData?.files ?? initialImports
   const [isImporting, setIsImporting] = useState(false)
   const [deletingImportId, setDeletingImportId] = useState<string | null>(null)
-  const [selectedDate, setSelectedDate] = useState(initialReport.date)
+  const [selectedDate, setSelectedDate] = useState(initialSelectedDate)
   const [entity, setEntity] = useState('All entities')
-  const [commodity, setCommodity] = useState('Global')
+  const [commodity, setCommodity] = useState(initialCommodity)
   const [message, setMessage] = useState('')
   const [hoveredBar, setHoveredBar] = useState<{ date: string; exporters: number; contracts: number; ppjk: number } | null>(null)
   const [hoveredVerification, setHoveredVerification] = useState<{ name: string; value: number } | null>(null)
-  const [dailyNotes, setDailyNotes] = useState({ reportDate: initialReport.date, notes: initialNotes, updatedAt: initialNotesUpdatedAt })
+  const [dailyNotes, setDailyNotes] = useState({ reportDate: initialSelectedDate, notes: initialNotes, updatedAt: initialNotesUpdatedAt })
   const [notesLoading, setNotesLoading] = useState(false)
   const [notesLoadError, setNotesLoadError] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -184,10 +186,11 @@ export default function NadiDashboard({ initialReports, initialImports, initialN
 
       const result = await addExcelImport(file.name, parsed)
       await mutateImportData(result, { revalidate: false })
-      const latest = [...parsed].sort((a, b) => a.date.localeCompare(b.date)).at(-1)!
+      const latestImported = parsed.reduce((latest, row) => row.date > latest.date ? row : latest)
+      const latest = result.reports.find((report) => report.date === latestImported.date && report.commodity === latestImported.commodity) ?? latestImported
       setCommodity(latest.commodity || 'Global')
       await changeReportDate(latest.date)
-      setMessage(`${parsed.length} baris berhasil ditambahkan dari ${file.name}. Nilai dijumlahkan dengan impor sebelumnya.`)
+      setMessage(`${parsed.length} baris berhasil ditambahkan dari ${file.name}. Tampilan diperbarui ke ${formatDate(latest.date)}; nilai dijumlahkan dengan impor sebelumnya.`)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'File Excel tidak dapat dibaca.')
     } finally {
