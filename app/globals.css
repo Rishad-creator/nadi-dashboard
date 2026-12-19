@@ -163,28 +163,29 @@ h1 { margin: 8px 0 5px; color: var(--ink); font-size: clamp(23px, 2.4vw, 31px); 
 .metric-progress { color: var(--brand-red); font-size: 8px; font-weight: 600; }
 .progress-track { height: 3px; overflow: hidden; margin-top: 11px; border-radius: 2px; background: #e4e4e7; }
 .progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--brand-red); }
-.chart-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(250px, .9fr); gap: 13px; margin-bottom: 14px; }
+.chart-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(250px, .9fr); align-items: stretch; gap: 13px; margin-bottom: 14px; }
 .panel { min-width: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--card); box-shadow: 0 2px 7px rgb(21 42 49 / 2%); }
-.chart-panel { padding: 17px 17px 12px; }
+.chart-panel { min-height: 340px; padding: 17px 17px 12px; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .panel-heading h3 { margin: 3px 0 0; color: var(--ink); font-size: 13px; letter-spacing: -.015em; }
 .panel-period { display: flex; align-items: center; gap: 5px; color: #809094; font-size: 9px; }
 .chart-legend { display: flex; gap: 14px; margin-top: 14px; color: #62737a; font-size: 9px; }
 .chart-legend > span, .donut-legend span { display: flex; align-items: center; gap: 6px; }
+.volume-chart { height: 190px; margin-top: 5px; }
 .legend-square { display: inline-block; width: 7px; height: 7px; border-radius: 2px; }
 .legend-square.teal { background: var(--brand-red); }
 .legend-square.navy { background: var(--ink); }
 .legend-square.sand { background: var(--slate); }
 .legend-square.coral { background: var(--brand-red); }
-.volume-chart { height: 174px; margin-top: 5px; }
+
 .chart-hover-info, .donut-hover-info { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 10px; margin-top: 5px; padding: 7px 9px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 10px; }
 .chart-hover-info strong, .donut-hover-info strong, .chart-hover-info b { color: var(--foreground); font-weight: 700; }
 .chart-hover-info > span, .donut-hover-info > span { display: inline-flex; align-items: center; gap: 5px; }
 .chart-footnote { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid #f0f2f1; color: #899599; font-size: 8px; }
 .chart-foot-icon { display: flex; flex: none; align-items: center; gap: 5px; color: #66777e; }
-.verification-panel { padding: 17px 17px 12px; }
+.verification-panel { display: flex; min-height: 340px; flex-direction: column; padding: 17px 17px 12px; }
 .round-icon { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 8px; background: #f4f4f5; color: var(--brand-red); }
-.donut-area { display: flex; align-items: center; justify-content: center; gap: 13px; min-height: 170px; }
+.donut-area { display: flex; align-items: flex-start; justify-content: center; gap: 13px; min-height: 170px; padding-top: 8px; }
 .donut-wrap { position: relative; width: 142px; height: 142px; flex: none; }
 .donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
 .donut-center strong { color: var(--ink); font-size: 22px; letter-spacing: -.04em; }
@@ -194,7 +195,7 @@ h1 { margin: 8px 0 5px; color: var(--ink); font-size: clamp(23px, 2.4vw, 31px); 
 .donut-legend strong { color: var(--ink); font-size: 10px; }
 .legend-divider { height: 1px; background: var(--border); }
 .donut-legend .legend-total span { color: #65757b; font-weight: 600; }
-.verification-note { display: flex; align-items: flex-start; gap: 7px; padding: 9px 10px; border-radius: 6px; background: #f5f7f6; color: #77868a; font-size: 8px; line-height: 1.5; }
+.verification-note { display: flex; align-items: flex-start; gap: 7px; margin-top: auto; padding: 9px 10px; border-radius: 6px; background: #f5f7f6; color: #77868a; font-size: 8px; line-height: 1.5; }
 .verification-note svg { flex: none; margin-top: 1px; color: #718c87; }
 .report-strip { display: flex; align-items: center; gap: 11px; margin-bottom: 24px; padding: 12px 14px; border: 1px solid #e4e4e7; border-radius: 8px; background: #f4f4f5; }
 .report-strip-icon { display: grid; width: 33px; height: 33px; flex: none; place-items: center; border-radius: 7px; background: #fff; color: var(--brand-red); }
