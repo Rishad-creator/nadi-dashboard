@@ -15,7 +15,14 @@ import {
 import * as XLSX from 'xlsx'
 import { getDailyNotes } from '@/app/actions/notes'
 import { addExcelImport, deleteExcelImport, getExcelImportData } from '@/app/actions/excel-imports'
+import {
+  Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger,
+} from '@/components/ui/popover'
 import type { ImportedExcelFile, ImportedReportRow } from '@/lib/report-imports'
+import {
+  ALL_COMMODITIES, getCommodityBreakdown, getCommodityOptions, getReportsForCommodity,
+  toCommodityFilterValue, type ReportMetricKey,
+} from '@/lib/report-aggregation'
 import NotesEditor from '@/components/notes-editor'
 import { initialReportDate } from '@/lib/nadi-constants'
 
@@ -64,7 +71,7 @@ function formatNumber(value: number) { return new Intl.NumberFormat('en-US').for
 function downloadTemplate() {
   const instructions = [
     ['NADI PORTAL — DAILY REPORT TEMPLATE'],
-    ['Isi satu baris per tanggal laporan. Baris terakhir menjadi laporan terbaru; nilai untuk tanggal dan komoditas sama menggantikan impor sebelumnya, bukan dijumlahkan. Header harus dipertahankan; commodity opsional.'],
+    ['Isi satu baris per tanggal dan komoditas. Baris dengan commodity Global/kosong masuk ke All commodities; jika baris komoditas terpisah tersedia, total All commodities menjumlahkannya. Impor terbaru menggantikan nilai tanggal dan komoditas yang sama. Header harus dipertahankan.'],
     ['date', 'exporters_registered', 'exporters_verified', 'exporters_unverified', 'contracts_uploaded', 'ppjk_registered', 'ppjk_verified', 'ppjk_unverified', 'commodity'],
     ['2026-12-17', 298, 156, 167, 103, 26, 26, 0, 'Global'],
   ]
@@ -75,16 +82,39 @@ function downloadTemplate() {
   XLSX.writeFile(workbook, 'NADI-daily-report-template.xlsx')
 }
 
-function MetricCard({ title, value, caption, icon: Icon, accent, progress }: {
-  title: string; value: number; caption: string; icon: typeof Users; accent: string; progress?: number
+function MetricCard({ title, value, caption, icon: Icon, accent, progress, breakdown, reportDate }: {
+  title: string
+  value: number
+  caption: string
+  icon: typeof Users
+  accent: string
+  progress?: number
+  breakdown: { commodity: string; value: number }[]
+  reportDate: string
 }) {
   return (
-    <article className="metric-card">
-      <div className="metric-top"><span className="metric-icon" style={{ color: accent }}><Icon size={18} /></span><span className="metric-caption">{caption}</span></div>
-      <div className="metric-value">{formatNumber(value)}</div>
-      <div className="metric-bottom"><span>{title}</span>{progress !== undefined && <span className="metric-progress">{progress}% verified</span>}</div>
-      {progress !== undefined && <div className="progress-track"><span style={{ width: `${Math.min(progress, 100)}%` }} /></div>}
-    </article>
+    <Popover>
+      <PopoverTrigger render={<button type="button" className="metric-card" aria-label={`${title}: ${formatNumber(value)}. Show commodity breakdown`} />}>
+        <span className="metric-top"><span className="metric-icon" style={{ color: accent }}><Icon size={18} /></span><span className="metric-caption">{caption}<ChevronDown className="metric-expand" /></span></span>
+        <span className="metric-value">{formatNumber(value)}</span>
+        <span className="metric-bottom"><span>{title}</span>{progress !== undefined && <span className="metric-progress">{progress}% verified</span>}</span>
+        {progress !== undefined && <span className="progress-track"><span style={{ width: `${Math.min(progress, 100)}%` }} /></span>}
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={7} className="metric-popover">
+        <PopoverHeader className="metric-popover-header">
+          <PopoverTitle className="metric-popover-title">{title} by commodity</PopoverTitle>
+          <PopoverDescription className="metric-popover-description">{formatDate(reportDate)}</PopoverDescription>
+        </PopoverHeader>
+        <div className="metric-popover-list" role="list" aria-label={`${title} by commodity`}>
+          {breakdown.length > 0 ? breakdown.map((item) => (
+            <div className="metric-popover-row" role="listitem" key={item.commodity}>
+              <span>{item.commodity}</span><strong>{formatNumber(item.value)}</strong>
+            </div>
+          )) : <p className="metric-popover-empty">No commodity data for this report date.</p>}
+        </div>
+        <div className="metric-popover-total"><span>Total</span><strong>{formatNumber(value)}</strong></div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -116,7 +146,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
   const [deletingImportId, setDeletingImportId] = useState<string | null>(null)
   const [selectedDate, setSelectedDate] = useState(initialSelectedDate)
   const [entity, setEntity] = useState('All entities')
-  const [commodity, setCommodity] = useState(initialCommodity)
+  const [commodity, setCommodity] = useState(toCommodityFilterValue(initialCommodity))
   const [message, setMessage] = useState('')
   const [hoveredBar, setHoveredBar] = useState<{ date: string; exporters: number; contracts: number; ppjk: number } | null>(null)
   const [hoveredVerification, setHoveredVerification] = useState<{ name: string; value: number } | null>(null)
@@ -126,9 +156,12 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
   const inputRef = useRef<HTMLInputElement>(null)
   const notesRequestId = useRef(0)
   const newestImportId = useRef<string | null>(initialImports[0]?.id ?? null)
-  const commodityReports = useMemo(() => reports.filter((report) => commodity === 'All commodities' || (report.commodity || 'Global') === commodity), [reports, commodity])
+  const commodityOptions = useMemo(() => getCommodityOptions(reports), [reports])
+  const commodityReports = useMemo(() => getReportsForCommodity(reports, commodity), [reports, commodity])
   const dateChoices = useMemo(() => [...new Set(commodityReports.map((report) => report.date))].sort().reverse(), [commodityReports])
-  const active = commodityReports.find((report) => report.date === selectedDate) ?? commodityReports[0] ?? { ...initialReport, exportersRegistered: 0, exportersVerified: 0, exportersUnverified: 0, contracts: 0, ppjkRegistered: 0, ppjkVerified: 0, ppjkUnverified: 0 }
+  const active = commodityReports.find((report) => report.date === selectedDate) ?? commodityReports[0] ?? { ...initialReport, date: selectedDate, commodity: ALL_COMMODITIES, exportersRegistered: 0, exportersVerified: 0, exportersUnverified: 0, contracts: 0, ppjkRegistered: 0, ppjkVerified: 0, ppjkUnverified: 0 }
+  const activeCommodityRows = useMemo(() => getCommodityBreakdown(reports, active.date, commodity), [reports, active.date, commodity])
+  const getMetricBreakdown = (key: ReportMetricKey) => activeCommodityRows.map((row) => ({ commodity: row.commodity, value: row[key] }))
   const verifiedPercent = active.exportersRegistered ? Math.round(active.exportersVerified / active.exportersRegistered * 100) : 0
   const bars = [...commodityReports].sort((a, b) => a.date.localeCompare(b.date)).slice(-8).map((report) => ({
     date: new Intl.DateTimeFormat('en', { day: '2-digit', month: 'short' }).format(new Date(`${report.date}T12:00:00`)),
@@ -167,7 +200,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
   useEffect(() => {
     if (!incomingLatestImport || !incomingLatestReport || incomingLatestImport.id === newestImportId.current) return
     newestImportId.current = incomingLatestImport.id
-    setCommodity(incomingLatestReport.commodity || 'Global')
+    setCommodity(toCommodityFilterValue(incomingLatestReport.commodity))
     void changeReportDate(incomingLatestReport.date)
   }, [incomingLatestImport?.id, incomingLatestReport?.date, incomingLatestReport?.commodity])
 
@@ -208,7 +241,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
       newestImportId.current = result.files[0]?.id ?? newestImportId.current
       await mutateImportData(result, { revalidate: false })
       const latest = result.latestReport ?? parsed.at(-1)!
-      setCommodity(latest.commodity || 'Global')
+      setCommodity(toCommodityFilterValue(latest.commodity))
       await changeReportDate(latest.date)
       setMessage(`${parsed.length} baris berhasil diimpor dari ${file.name}. Baris terakhir (${formatDate(latest.date)}) ditampilkan; nilai untuk tanggal dan komoditas sama menggantikan impor sebelumnya.`)
     } catch (error) {
@@ -226,8 +259,10 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
       const result = await deleteExcelImport(file.id)
       newestImportId.current = result.files[0]?.id ?? null
       await mutateImportData(result, { revalidate: false })
-      const nextCommodity = result.reports.some((report) => report.commodity === commodity) ? commodity : 'All commodities'
-      const available = result.reports.filter((report) => nextCommodity === 'All commodities' || report.commodity === nextCommodity)
+      const nextCommodity = commodity === ALL_COMMODITIES || getCommodityOptions(result.reports).includes(commodity)
+        ? commodity
+        : ALL_COMMODITIES
+      const available = getReportsForCommodity(result.reports, nextCommodity)
       const nextDate = available.some((report) => report.date === selectedDate)
         ? selectedDate
         : [...available].sort((a, b) => b.date.localeCompare(a.date))[0]?.date || initialReport.date
@@ -288,8 +323,8 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
             <div className="filter-heading"><span className="filter-glyph"><Activity size={15} /></span><div><strong>REPORT FILTERS</strong><span>Refine this view</span></div></div>
             <label className="filter-control"><span>Report date</span><span className="select-wrap"><CalendarDays size={14} /><select value={selectedDate} onChange={(event) => void changeReportDate(event.target.value)} aria-label="Filter tanggal laporan">{dateChoices.map((date) => <option key={date} value={date}>{formatDate(date)}</option>)}</select><ChevronDown size={14} /></span></label>
             <label className="filter-control"><span>Entity</span><span className="select-wrap"><Users size={14} /><select value={entity} onChange={(event) => setEntity(event.target.value)} aria-label="Filter entitas"><option>All entities</option><option>Exporters</option><option>PPJK</option></select><ChevronDown size={14} /></span></label>
-            <label className="filter-control"><span>Commodity</span><span className="select-wrap"><Ship size={14} /><select value={commodity} onChange={(event) => { const nextCommodity = event.target.value; const available = reports.filter((report) => nextCommodity === 'All commodities' || (report.commodity || 'Global') === nextCommodity).sort((a, b) => b.date.localeCompare(a.date)); setCommodity(nextCommodity); if (available[0]) void changeReportDate(available[0].date) }} aria-label="Filter komoditas"><option>All commodities</option>{[...new Set(reports.map((report) => report.commodity || 'Global'))].sort().map((name) => <option key={name}>{name}</option>)}<option>Coal</option><option>Palm</option><option>Ferroalloys</option></select><ChevronDown size={14} /></span></label>
-            <button className="reset-filter" onClick={() => { const latest = [...reports].sort((a, b) => b.date.localeCompare(a.date))[0]; void changeReportDate(latest?.date || initialReport.date); setEntity('All entities'); setCommodity(reports.some((report) => report.commodity === 'Global') ? 'Global' : 'All commodities') }}><RefreshCw size={13} />Reset filters</button>
+            <label className="filter-control"><span>Commodity</span><span className="select-wrap"><Ship size={14} /><select value={commodity} onChange={(event) => { const nextCommodity = event.target.value; const available = getReportsForCommodity(reports, nextCommodity).sort((a, b) => b.date.localeCompare(a.date)); setCommodity(nextCommodity); if (available[0]) void changeReportDate(available[0].date) }} aria-label="Filter komoditas"><option>{ALL_COMMODITIES}</option>{commodityOptions.map((name) => <option key={name} value={name}>{name}</option>)}</select><ChevronDown size={14} /></span></label>
+            <button className="reset-filter" onClick={() => { const latest = [...reports].sort((a, b) => b.date.localeCompare(a.date))[0]; void changeReportDate(latest?.date || initialReport.date); setEntity('All entities'); setCommodity(ALL_COMMODITIES) }}><RefreshCw size={13} />Reset filters</button>
             <div className="filter-note"><CircleHelp size={14} /><span>Commodity breakdown is being prepared.</span></div>
           </section>
 
@@ -297,12 +332,12 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
 
           <div className="section-heading"><div><span className="section-kicker">AT A GLANCE</span><h2>Daily report</h2></div><div className="updated-label"><span className="status-dot" />CURRENT SNAPSHOT</div></div>
           <section className="metric-grid" aria-label="Ringkasan metrik">
-            {entity !== 'PPJK' && <MetricCard title="Registered accounts" value={active.exportersRegistered} caption="EXPORTERS" icon={Users} accent="var(--brand-red)" />}
-            <MetricCard title="Verified accounts" value={shownVerified} caption="ACCOUNT STATUS" icon={BadgeCheck} accent="var(--brand-red)" progress={shownPercent} />
-            <MetricCard title="Unverified accounts" value={shownUnverified} caption="NEEDS REVIEW" icon={Clock3} accent="var(--brand-red)" />
-            {entity !== 'PPJK' && <MetricCard title="Contracts uploaded" value={shownContracts} caption="CONTRACTS" icon={FileText} accent="var(--ink)" />}
-            {entity === 'All entities' && <MetricCard title="PPJK registered" value={active.ppjkRegistered} caption="PPJK" icon={ShieldCheck} accent="var(--ink)" />}
-            {entity === 'PPJK' && <MetricCard title="PPJK registered" value={active.ppjkRegistered} caption="PPJK" icon={ShieldCheck} accent="var(--ink)" />}
+            {entity !== 'PPJK' && <MetricCard title="Registered accounts" value={active.exportersRegistered} caption="EXPORTERS" icon={Users} accent="var(--brand-red)" breakdown={getMetricBreakdown('exportersRegistered')} reportDate={active.date} />}
+            <MetricCard title="Verified accounts" value={shownVerified} caption="ACCOUNT STATUS" icon={BadgeCheck} accent="var(--brand-red)" progress={shownPercent} breakdown={getMetricBreakdown(entity === 'PPJK' ? 'ppjkVerified' : 'exportersVerified')} reportDate={active.date} />
+            <MetricCard title="Unverified accounts" value={shownUnverified} caption="NEEDS REVIEW" icon={Clock3} accent="var(--brand-red)" breakdown={getMetricBreakdown(entity === 'PPJK' ? 'ppjkUnverified' : 'exportersUnverified')} reportDate={active.date} />
+            {entity !== 'PPJK' && <MetricCard title="Contracts uploaded" value={shownContracts} caption="CONTRACTS" icon={FileText} accent="var(--ink)" breakdown={getMetricBreakdown('contracts')} reportDate={active.date} />}
+            {entity === 'All entities' && <MetricCard title="PPJK registered" value={active.ppjkRegistered} caption="PPJK" icon={ShieldCheck} accent="var(--ink)" breakdown={getMetricBreakdown('ppjkRegistered')} reportDate={active.date} />}
+            {entity === 'PPJK' && <MetricCard title="PPJK registered" value={active.ppjkRegistered} caption="PPJK" icon={ShieldCheck} accent="var(--ink)" breakdown={getMetricBreakdown('ppjkRegistered')} reportDate={active.date} />}
           </section>
 
           <section className="chart-grid" id="performance">
@@ -332,7 +367,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
             </article>
           </section>
 
-          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Each import replaces earlier values for the same date and commodity. The final spreadsheet row is shown as the latest report.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
+          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Each import replaces earlier values for the same date and commodity. All commodities adds the imported commodity rows; a Global row is used only when no commodity rows exist for that date.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
 
           <section className="imports-panel" aria-labelledby="imports-heading">
             <div className="imports-heading"><div><span className="section-kicker">UPLOAD HISTORY</span><h3 id="imports-heading">Imported Excel files</h3></div><div className="imports-heading-meta"><span className={`imports-sync${importSyncError ? ' is-error' : ''}`} aria-live="polite">{importSyncError ? 'Live sync unavailable' : 'Live sync · 5 sec'}</span><span className="imports-sync-time" aria-live="polite">{lastSyncedAt ? `Sinkronisasi terakhir: ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(lastSyncedAt)} WIB` : 'Sinkronisasi terakhir: menunggu…'}</span><span className="imports-count">{importFiles.length} {importFiles.length === 1 ? 'file' : 'files'}</span></div></div>
