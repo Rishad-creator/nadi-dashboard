@@ -322,6 +322,7 @@ h1 { margin: 8px 0 5px; color: var(--ink); font-size: clamp(23px, 2.4vw, 31px); 
   .filter-control:first-of-type { grid-column: 1 / -1; }
   .reset-filter { grid-column: 1 / -1; justify-self: start; align-self: auto; padding: 0; }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .metric-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; width: calc((100% - 8px) / 2); justify-self: center; }
   .metric-card { padding: 12px; }
   .metric-caption { font-size: 7px; }
   .metric-value { margin-top: 10px; font-size: 26px; }
@@ -330,6 +331,9 @@ h1 { margin: 8px 0 5px; color: var(--ink); font-size: clamp(23px, 2.4vw, 31px); 
   .volume-chart { height: 180px; }
   .verification-panel { min-height: 250px; }
   .donut-area { justify-content: center; gap: 25px; }
+  .chart-hover-info { flex-wrap: wrap; justify-content: flex-start; }
+  .chart-footnote { align-items: flex-start; flex-wrap: wrap; line-height: 1.5; }
+  .verification-note { font-size: 9px; }
   .donut-wrap { width: 150px; height: 150px; }
   .report-strip { align-items: flex-start; flex-wrap: wrap; }
   .report-strip > div:nth-child(2) { flex: 1; min-width: 175px; }
