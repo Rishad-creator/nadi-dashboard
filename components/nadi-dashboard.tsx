@@ -68,10 +68,14 @@ function formatDate(date: string) {
 
 function formatNumber(value: number) { return new Intl.NumberFormat('en-US').format(value) }
 
+function formatShortDate(date: string) {
+  return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date(`${date}T12:00:00`))
+}
+
 function downloadTemplate() {
   const instructions = [
     ['NADI PORTAL — DAILY REPORT TEMPLATE'],
-    ['Isi satu baris per tanggal dan komoditas. Baris dengan commodity Global/kosong masuk ke All commodities; jika baris komoditas terpisah tersedia, total All commodities menjumlahkannya. Impor terbaru menggantikan nilai tanggal dan komoditas yang sama. Header harus dipertahankan.'],
+    ['Isi satu baris per tanggal dan komoditas. Jika tanggal dan komoditas yang sama muncul beberapa kali, nilai laporan mengikuti baris terakhir sedangkan contracts_uploaded dijumlahkan. Impor terbaru menggantikan tanggal dan komoditas yang sama dari impor sebelumnya. Baris dengan commodity Global/kosong masuk ke All commodities; jika baris komoditas tersedia, total All commodities menjumlahkannya. Header harus dipertahankan.'],
     ['date', 'exporters_registered', 'exporters_verified', 'exporters_unverified', 'contracts_uploaded', 'ppjk_registered', 'ppjk_verified', 'ppjk_unverified', 'commodity'],
     ['2026-12-17', 298, 156, 167, 103, 26, 26, 0, 'Global'],
   ]
@@ -243,7 +247,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
       const latest = result.latestReport ?? parsed.at(-1)!
       setCommodity(toCommodityFilterValue(latest.commodity))
       await changeReportDate(latest.date)
-      setMessage(`${parsed.length} baris berhasil diimpor dari ${file.name}. Baris terakhir (${formatDate(latest.date)}) ditampilkan; nilai untuk tanggal dan komoditas sama menggantikan impor sebelumnya.`)
+      setMessage(`${parsed.length} baris berhasil diimpor dari ${file.name}. Tanggal terakhir (${formatDate(latest.date)}) ditampilkan; untuk tanggal dan komoditas sama, nilai laporan mengikuti baris terakhir dan contracts_uploaded dijumlahkan.`)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'File Excel tidak dapat dibaca.')
     } finally {
@@ -367,16 +371,19 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
             </article>
           </section>
 
-          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Each import replaces earlier values for the same date and commodity. All commodities adds the imported commodity rows; a Global row is used only when no commodity rows exist for that date.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
+          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Each import replaces earlier values for the same date and commodity. Repeated rows for a date and commodity keep the latest report values and add up contracts uploaded. All commodities adds the imported commodity rows; a Global row is used only when no commodity rows exist for that date.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
 
           <section className="imports-panel" aria-labelledby="imports-heading">
             <div className="imports-heading"><div><span className="section-kicker">UPLOAD HISTORY</span><h3 id="imports-heading">Imported Excel files</h3></div><div className="imports-heading-meta"><span className={`imports-sync${importSyncError ? ' is-error' : ''}`} aria-live="polite">{importSyncError ? 'Live sync unavailable' : 'Live sync · 5 sec'}</span><span className="imports-sync-time" aria-live="polite">{lastSyncedAt ? `Sinkronisasi terakhir: ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(lastSyncedAt)} WIB` : 'Sinkronisasi terakhir: menunggu…'}</span><span className="imports-count">{importFiles.length} {importFiles.length === 1 ? 'file' : 'files'}</span></div></div>
             {importFiles.length ? <ul className="imports-list">
-              {importFiles.map((file) => <li className="import-file" key={file.id}>
-                <span className="import-file-icon"><FileSpreadsheet size={17} /></span>
-                <span className="import-file-details"><strong title={file.filename}>{file.filename}</strong><span>{file.rowCount} rows · {new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(file.createdAt))} · {file.uploadedBy}</span></span>
-                <button className="import-delete" type="button" disabled={deletingImportId !== null} onClick={() => void removeImport(file)} aria-label={`Delete import ${file.filename}`}><Trash2 size={14} />{deletingImportId === file.id ? 'Deleting…' : 'Delete'}</button>
-              </li>)}
+              {importFiles.map((file) => {
+                const importedDates = file.dates ?? []
+                return <li className="import-file" key={file.id}>
+                  <span className="import-file-icon"><FileSpreadsheet size={17} /></span>
+                  <span className="import-file-details"><strong title={file.filename}>{file.filename}</strong><span>{file.rowCount} {file.rowCount === 1 ? 'row' : 'rows'}{importedDates.length > 0 ? ` · Dates: ${importedDates.map(formatShortDate).join(', ')}` : ''} · {new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(file.createdAt))} · {file.uploadedBy}</span></span>
+                  <button className="import-delete" type="button" disabled={deletingImportId !== null} onClick={() => void removeImport(file)} aria-label={`Delete import ${file.filename}`}><Trash2 size={14} />{deletingImportId === file.id ? 'Deleting…' : 'Delete'}</button>
+                </li>
+              })}
             </ul> : <p className="imports-empty">No Excel files have been imported yet.</p>}
           </section>
 

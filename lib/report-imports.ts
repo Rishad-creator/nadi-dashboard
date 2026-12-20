@@ -14,6 +14,7 @@ export type ImportedExcelFile = {
   id: string
   filename: string
   rowCount: number
+  dates: string[]
   uploadedBy: string
   createdAt: string
 }

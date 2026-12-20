@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { desc, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { excelImports } from '@/lib/db/schema'
+import { getLatestReportsByPeriod, toCommodityFilterValue } from '@/lib/report-aggregation'
 import type { ImportedExcelFile, ImportedReportRow } from '@/lib/report-imports'
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -68,26 +69,24 @@ export async function getExcelImportData() {
     ...record,
     rows: readStoredRows(record.rows),
   }))
-  const latestReport = normalizedRecords.find(({ rows }) => rows.length > 0)?.rows.at(-1) ?? null
-  const reportsByDateAndCommodity = new Map<string, ImportedReportRow>()
+  const reports = getLatestReportsByPeriod(normalizedRecords)
+  const latestRawReport = normalizedRecords.find(({ rows }) => rows.length > 0)?.rows.at(-1) ?? null
+  const latestReport = latestRawReport
+    ? reports.find((report) => report.date === latestRawReport.date
+      && toCommodityFilterValue(report.commodity) === toCommodityFilterValue(latestRawReport.commodity)) ?? latestRawReport
+    : null
 
-  for (const { rows } of normalizedRecords) {
-    for (const row of [...rows].reverse()) {
-      const key = `${row.date}\u0000${row.commodity}`
-      if (!reportsByDateAndCommodity.has(key)) reportsByDateAndCommodity.set(key, row)
-    }
-  }
-
-  const files: ImportedExcelFile[] = normalizedRecords.map(({ id, filename, rowCount, uploadedBy, createdAt }) => ({
+  const files: ImportedExcelFile[] = normalizedRecords.map(({ id, filename, rowCount, rows, uploadedBy, createdAt }) => ({
     id,
     filename,
     rowCount,
+    dates: [...new Set(rows.map((row) => row.date))].sort(),
     uploadedBy,
     createdAt: createdAt.toISOString(),
   }))
 
   return {
-    reports: [...reportsByDateAndCommodity.values()].sort((a, b) => a.date.localeCompare(b.date) || a.commodity.localeCompare(b.commodity)),
+    reports,
     latestReport,
     files,
   }

@@ -23,6 +23,44 @@ function isGlobalReport(report: ImportedReportRow) {
   return toCommodityFilterValue(report.commodity) === ALL_COMMODITIES
 }
 
+export type ReportImportBatch = {
+  rows: ImportedReportRow[]
+}
+
+function periodKey(row: ImportedReportRow) {
+  return `${row.date}\u0000${toCommodityFilterValue(row.commodity).toLowerCase()}`
+}
+
+function summarizePeriodRows(rows: ImportedReportRow[]): ImportedReportRow {
+  const latest = rows[rows.length - 1]
+  return {
+    ...latest,
+    contracts: rows.reduce((sum, row) => sum + row.contracts, 0),
+  }
+}
+
+export function getLatestReportsByPeriod(importsNewestFirst: ReportImportBatch[]) {
+  const latestByPeriod = new Map<string, ImportedReportRow>()
+
+  for (const { rows } of importsNewestFirst) {
+    const rowsByPeriod = new Map<string, ImportedReportRow[]>()
+
+    for (const row of rows) {
+      const key = periodKey(row)
+      const group = rowsByPeriod.get(key)
+      if (group) group.push(row)
+      else rowsByPeriod.set(key, [row])
+    }
+
+    for (const [key, group] of rowsByPeriod) {
+      if (!latestByPeriod.has(key)) latestByPeriod.set(key, summarizePeriodRows(group))
+    }
+  }
+
+  return [...latestByPeriod.values()]
+    .sort((a, b) => a.date.localeCompare(b.date) || a.commodity.localeCompare(b.commodity))
+}
+
 function uniqueCommodityRows(rows: ImportedReportRow[]) {
   const unique = new Map<string, ImportedReportRow>()
 
