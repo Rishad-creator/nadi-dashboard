@@ -31,11 +31,44 @@ function periodKey(row: ImportedReportRow) {
   return `${row.date}\u0000${toCommodityFilterValue(row.commodity).toLowerCase()}`
 }
 
+export const CONTRACT_WINDOW_START_MINUTES = 6 * 60
+export const CONTRACT_WINDOW_END_MINUTES = 17 * 60
+
+export function parseClockMinutes(value?: string): number | null {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(value?.trim() ?? '')
+  if (!match) return null
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (hours > 23 || minutes > 59) return null
+  return hours * 60 + minutes
+}
+
+// Each Time row on a commodity date is an upload slot, so its contracts add up
+// across the 06:00-17:00 updates. Global rows are single daily snapshots: only
+// the last update for that date counts, including contracts.
 function summarizePeriodRows(rows: ImportedReportRow[]): ImportedReportRow {
-  const latest = rows[rows.length - 1]
+  const untimed = rows[rows.length - 1]
+  const timed = rows
+    .map((row) => ({ row, minutes: parseClockMinutes(row.time) }))
+    .filter((entry): entry is { row: ImportedReportRow; minutes: number } => entry.minutes !== null)
+
+  if (timed.length === 0) {
+    return {
+      ...untimed,
+      contracts: rows.reduce((sum, row) => sum + row.contracts, 0),
+    }
+  }
+
+  const latest = timed.reduce((current, entry) => (entry.minutes >= current.minutes ? entry : current))
+  if (isGlobalReport(latest.row)) {
+    return { ...latest.row, contracts: latest.row.contracts }
+  }
+
+  const inWindow = timed.filter(({ minutes }) => minutes >= CONTRACT_WINDOW_START_MINUTES && minutes <= CONTRACT_WINDOW_END_MINUTES)
+  const contractRows = inWindow.length > 0 ? inWindow : timed
   return {
-    ...latest,
-    contracts: rows.reduce((sum, row) => sum + row.contracts, 0),
+    ...latest.row,
+    contracts: contractRows.reduce((sum, { row }) => sum + row.contracts, 0),
   }
 }
 
@@ -108,11 +141,11 @@ export function getReportsForCommodity(reports: ImportedReportRow[], selectedCom
     const breakdown = getCommodityBreakdown(reports, date, ALL_COMMODITIES)
     if (breakdown.length === 0) return []
 
-    const totals = {} as Pick<ImportedReportRow, ReportMetricKey>
-    for (const key of reportMetricKeys) {
-      totals[key] = breakdown.reduce((sum, row) => sum + row[key], 0)
-    }
+    // Commodity rows repeat the same account snapshot for that date, so only
+    // contracts are added up; account metrics come from the snapshot itself.
+    const snapshot = breakdown[breakdown.length - 1]
+    const contracts = breakdown.reduce((sum, row) => sum + row.contracts, 0)
 
-    return [{ date, ...totals, commodity: ALL_COMMODITIES }]
+    return [{ ...snapshot, contracts, commodity: ALL_COMMODITIES }]
   })
 }

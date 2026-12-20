@@ -9,6 +9,7 @@ import { getLatestReportsByPeriod, toCommodityFilterValue } from '@/lib/report-a
 import type { ImportedExcelFile, ImportedReportRow } from '@/lib/report-imports'
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 const MAX_ROWS_PER_FILE = 5000
 const MAX_FILENAME_LENGTH = 180
 const metricKeys = [
@@ -47,7 +48,14 @@ function normalizeRows(value: unknown): ImportedReportRow[] {
     const commodity = typeof row.commodity === 'string' ? row.commodity.trim() : 'Global'
     if (commodity.length > 80) throw new Error('Commodity names must be 80 characters or fewer.')
 
-    return { date, ...metrics, commodity: commodity || 'Global' }
+    const timeInput = row.time
+    let time: string | undefined
+    if (timeInput !== undefined && timeInput !== null && timeInput !== '') {
+      if (typeof timeInput !== 'string' || !TIME_PATTERN.test(timeInput)) throw new Error('The report contains an invalid time.')
+      time = timeInput
+    }
+
+    return { date, ...metrics, commodity: commodity || 'Global', ...(time ? { time } : {}) }
   })
 }
 
@@ -73,7 +81,7 @@ export async function getExcelImportData() {
   const latestRawReport = normalizedRecords.find(({ rows }) => rows.length > 0)?.rows.at(-1) ?? null
   const latestReport = latestRawReport
     ? reports.find((report) => report.date === latestRawReport.date
-      && toCommodityFilterValue(report.commodity) === toCommodityFilterValue(latestRawReport.commodity)) ?? latestRawReport
+      && toCommodityFilterValue(report.commodity).toLowerCase() === toCommodityFilterValue(latestRawReport.commodity).toLowerCase()) ?? latestRawReport
     : null
 
   const files: ImportedExcelFile[] = normalizedRecords.map(({ id, filename, rowCount, rows, uploadedBy, createdAt }) => ({

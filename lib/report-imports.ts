@@ -8,6 +8,7 @@ export type ImportedReportRow = {
   ppjkVerified: number
   ppjkUnverified: number
   commodity: string
+  time?: string
 }
 
 export type ImportedExcelFile = {

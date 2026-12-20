@@ -44,6 +44,7 @@ const fieldKeys: Record<string, keyof Report> = {
   ppjkverified: 'ppjkVerified', verifiedppjk: 'ppjkVerified',
   ppjkunverified: 'ppjkUnverified', unverifiedppjk: 'ppjkUnverified',
   commodity: 'commodity', komoditas: 'commodity',
+  time: 'time', jam: 'time', waktu: 'time', lastupdated: 'time', updatetime: 'time',
 }
 
 function normalizedHeader(value: unknown) {
@@ -62,6 +63,60 @@ function excelDate(value: unknown): string {
   return Number.isNaN(parsed.valueOf()) ? '' : parsed.toISOString().slice(0, 10)
 }
 
+function excelTime(value: unknown): string {
+  // SheetJS builds cell dates from the UTC serial, so read UTC parts to stay
+  // independent of the browser timezone.
+  if (value instanceof Date && !Number.isNaN(value.valueOf())) {
+    return `${String(value.getUTCHours()).padStart(2, '0')}:${String(value.getUTCMinutes()).padStart(2, '0')}`
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const minutes = Math.round((((value % 1) + 1) % 1) * 24 * 60) % (24 * 60)
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+  }
+  const match = String(value ?? '').trim().match(/^(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?$/)
+  if (!match) return ''
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (hours > 23 || minutes > 59) return ''
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
+}
+
+function parseReportSheet(sheet: XLSX.WorkSheet): Report[] {
+  const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '', raw: true })
+  const headerRowIndex = grid.findIndex((row) => row.some((cell) => normalizedHeader(cell) === 'date'))
+  if (headerRowIndex === -1) return []
+
+  const headerRow = grid[headerRowIndex]
+  const columnCount = grid.slice(headerRowIndex).reduce((max, row) => Math.max(max, row.length), headerRow.length)
+  const headerKeys: (keyof Report | undefined)[] = []
+
+  for (let col = 0; col < columnCount; col++) {
+    let key = fieldKeys[normalizedHeader(headerRow[col])]
+    // Merged headers such as "Time" sit in the cell directly above the header row.
+    for (let above = headerRowIndex - 1; above >= Math.max(0, headerRowIndex - 2) && !key; above--) {
+      key = fieldKeys[normalizedHeader(grid[above]?.[col])]
+    }
+    headerKeys[col] = key
+  }
+
+  return grid.slice(headerRowIndex + 1).flatMap((row) => {
+    const result: Partial<Report> = {}
+    headerKeys.forEach((key, col) => {
+      if (!key) return
+      const value = row[col]
+      if (key === 'date') result.date = excelDate(value)
+      else if (key === 'commodity') result.commodity = String(value || 'Global').trim()
+      else if (key === 'time') {
+        const time = excelTime(value)
+        if (time) result.time = time
+      } else result[key] = Number(value || 0)
+    })
+    return result.date && [result.exportersRegistered, result.exportersVerified, result.exportersUnverified, result.contracts, result.ppjkRegistered, result.ppjkVerified, result.ppjkUnverified].every(Number.isFinite)
+      ? [result as Report]
+      : []
+  })
+}
+
 function formatDate(date: string) {
   return new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(`${date}T12:00:00`))
 }
@@ -75,13 +130,13 @@ function formatShortDate(date: string) {
 function downloadTemplate() {
   const instructions = [
     ['NADI PORTAL — DAILY REPORT TEMPLATE'],
-    ['Isi satu baris per tanggal dan komoditas. Jika tanggal dan komoditas yang sama muncul beberapa kali, nilai laporan mengikuti baris terakhir sedangkan contracts_uploaded dijumlahkan. Impor terbaru menggantikan tanggal dan komoditas yang sama dari impor sebelumnya. Baris dengan commodity Global/kosong masuk ke All commodities; jika baris komoditas tersedia, total All commodities menjumlahkannya. Header harus dipertahankan.'],
-    ['date', 'exporters_registered', 'exporters_verified', 'exporters_unverified', 'contracts_uploaded', 'ppjk_registered', 'ppjk_verified', 'ppjk_unverified', 'commodity'],
-    ['2026-12-17', 298, 156, 167, 103, 26, 26, 0, 'Global'],
+    ['Isi satu baris per tanggal, komoditas, dan waktu update (Time, format 24 jam seperti 06:00 atau 17:00). Nilai laporan mengikuti update terakhir pada tanggal tersebut. Pada baris per komoditas, contracts_uploaded dijumlahkan dari update jam 06:00 sampai 17:00; baris Global hanya memakai update terakhir. Impor terbaru menggantikan tanggal dan komoditas yang sama dari impor sebelumnya. Header harus dipertahankan; commodity dan Time opsional.'],
+    ['date', 'exporters_registered', 'exporters_verified', 'exporters_unverified', 'contracts_uploaded', 'ppjk_registered', 'ppjk_verified', 'ppjk_unverified', 'commodity', 'Time'],
+    ['2026-12-17', 298, 156, 167, 103, 26, 26, 0, 'Global', '17:00'],
   ]
   const workbook = XLSX.utils.book_new()
   const sheet = XLSX.utils.aoa_to_sheet(instructions)
-  sheet['!cols'] = [{ wch: 16 }, { wch: 23 }, { wch: 22 }, { wch: 24 }, { wch: 22 }, { wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 18 }]
+  sheet['!cols'] = [{ wch: 16 }, { wch: 23 }, { wch: 22 }, { wch: 24 }, { wch: 22 }, { wch: 18 }, { wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 10 }]
   XLSX.utils.book_append_sheet(workbook, sheet, 'Daily Report')
   XLSX.writeFile(workbook, 'NADI-daily-report-template.xlsx')
 }
@@ -227,18 +282,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
       }
       const sheet = workbook.Sheets['Daily Report'] ?? workbook.Sheets[workbook.SheetNames[0]]
       if (!sheet) throw new Error('Sheet tidak ditemukan.')
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { range: 2, defval: '' })
-      const parsed: Report[] = rows.map((row) => {
-        const result: Partial<Report> = {}
-        for (const [header, value] of Object.entries(row)) {
-          const key = fieldKeys[normalizedHeader(header)]
-          if (!key) continue
-          if (key === 'date') result.date = excelDate(value)
-          else if (key === 'commodity') result.commodity = String(value || 'Global').trim()
-          else result[key] = Number(value || 0)
-        }
-        return result as Report
-      }).filter((row) => row.date && [row.exportersRegistered, row.exportersVerified, row.exportersUnverified, row.contracts, row.ppjkRegistered, row.ppjkVerified, row.ppjkUnverified].every(Number.isFinite))
+      const parsed = parseReportSheet(sheet)
       if (!parsed.length) throw new Error('Tidak ada baris valid. Gunakan template NADI dan lengkapi tanggal serta angka di setiap kolom.')
 
       const result = await addExcelImport(file.name, parsed)
@@ -247,7 +291,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
       const latest = result.latestReport ?? parsed.at(-1)!
       setCommodity(toCommodityFilterValue(latest.commodity))
       await changeReportDate(latest.date)
-      setMessage(`${parsed.length} baris berhasil diimpor dari ${file.name}. Tanggal terakhir (${formatDate(latest.date)}) ditampilkan; untuk tanggal dan komoditas sama, nilai laporan mengikuti baris terakhir dan contracts_uploaded dijumlahkan.`)
+      setMessage(`${parsed.length} baris berhasil diimpor dari ${file.name}. Tanggal terakhir (${formatDate(latest.date)}) ditampilkan; untuk tanggal dan komoditas sama, nilai laporan mengikuti update Time terakhir dan contracts_uploaded dijumlahkan dari update jam 06:00–17:00 pada baris komoditas.`)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'File Excel tidak dapat dibaca.')
     } finally {
@@ -371,7 +415,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
             </article>
           </section>
 
-          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Each import replaces earlier values for the same date and commodity. Repeated rows for a date and commodity keep the latest report values and add up contracts uploaded. All commodities adds the imported commodity rows; a Global row is used only when no commodity rows exist for that date.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
+          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Each import replaces earlier values for the same date and commodity. Metrics follow the latest Time update for a date and commodity; on commodity rows, contracts uploaded add up across the 06:00–17:00 updates, while Global rows keep the latest update only. All commodities combines the commodity rows with contracts summed; a Global row is used only when no commodity rows exist for that date.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
 
           <section className="imports-panel" aria-labelledby="imports-heading">
             <div className="imports-heading"><div><span className="section-kicker">UPLOAD HISTORY</span><h3 id="imports-heading">Imported Excel files</h3></div><div className="imports-heading-meta"><span className={`imports-sync${importSyncError ? ' is-error' : ''}`} aria-live="polite">{importSyncError ? 'Live sync unavailable' : 'Live sync · 5 sec'}</span><span className="imports-sync-time" aria-live="polite">{lastSyncedAt ? `Sinkronisasi terakhir: ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(lastSyncedAt)} WIB` : 'Sinkronisasi terakhir: menunggu…'}</span><span className="imports-count">{importFiles.length} {importFiles.length === 1 ? 'file' : 'files'}</span></div></div>
