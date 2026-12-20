@@ -177,7 +177,8 @@ h1 { margin: 8px 0 5px; color: var(--ink); font-size: clamp(23px, 2.4vw, 31px); 
 .legend-square.teal { background: var(--brand-red); }
 .legend-square.navy { background: var(--ink); }
 .legend-square.sand { background: var(--slate); }
-.legend-square.coral { background: var(--brand-red); }
+.legend-square.verified { background: var(--brand-red); }
+.legend-square.unverified { background: var(--slate); }
 
 .chart-hover-info, .donut-hover-info { display: flex; min-height: 36px; align-items: center; justify-content: space-between; gap: 10px; margin-top: 5px; padding: 7px 9px; border-top: 1px solid var(--border); color: var(--muted-foreground); font-size: 10px; }
 .chart-hover-info strong, .donut-hover-info strong, .chart-hover-info b { color: var(--foreground); font-weight: 700; }
@@ -186,14 +187,18 @@ h1 { margin: 8px 0 5px; color: var(--ink); font-size: clamp(23px, 2.4vw, 31px); 
 .chart-foot-icon { display: flex; flex: none; align-items: center; gap: 5px; color: #66777e; }
 .verification-panel { display: flex; min-height: 340px; flex-direction: column; padding: 17px 17px 12px; }
 .round-icon { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 8px; background: #f4f4f5; color: var(--brand-red); }
-.donut-area { display: flex; align-items: flex-start; justify-content: center; gap: 13px; min-height: 170px; padding-top: 8px; }
+.verification-date-filter { display: flex; align-items: center; gap: 6px; margin-top: 9px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--muted-foreground); font-size: 9px; }
+.verification-date-filter svg { flex: none; color: var(--brand-red); }
+.verification-date-filter strong { margin-left: auto; color: var(--ink); font-size: 10px; font-weight: 600; text-align: right; }
+.donut-area { display: flex; align-items: center; justify-content: center; gap: 13px; min-height: 150px; padding-top: 6px; }
 .donut-wrap { position: relative; width: 142px; height: 142px; flex: none; }
 .donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
 .donut-center strong { color: var(--ink); font-size: 22px; letter-spacing: -.04em; }
 .donut-center span { color: #879398; font-size: 9px; }
-.donut-legend { display: flex; min-width: 100px; flex-direction: column; gap: 10px; color: #728087; font-size: 9px; }
+.donut-legend { display: flex; min-width: 100px; flex-direction: column; gap: 10px; color: #728087; font-size: 10px; }
 .donut-legend > div:not(.legend-divider) { display: flex; align-items: center; justify-content: space-between; gap: 13px; }
-.donut-legend strong { color: var(--ink); font-size: 10px; }
+.donut-legend strong { color: var(--ink); font-size: 15px; font-weight: 700; letter-spacing: -.02em; }
+.donut-legend .legend-total strong { font-size: 12px; }
 .legend-divider { height: 1px; background: var(--border); }
 .donut-legend .legend-total span { color: #65757b; font-weight: 600; }
 .verification-note { display: flex; align-items: flex-start; gap: 7px; margin-top: auto; padding: 9px 10px; border-radius: 6px; background: #f5f7f6; color: #77868a; font-size: 8px; line-height: 1.5; }

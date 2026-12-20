@@ -24,7 +24,7 @@ import {
   toCommodityFilterValue, type ReportMetricKey,
 } from '@/lib/report-aggregation'
 import NotesEditor from '@/components/notes-editor'
-import { initialReportDate } from '@/lib/nadi-constants'
+import { initialReportDate, reportUpdateTimeLabel } from '@/lib/nadi-constants'
 
 type Report = ImportedReportRow
 
@@ -380,7 +380,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
 
         <div className="content-wrap">
           <section className="page-intro">
-            <div><div className="eyebrow"><span className="eyebrow-line" />OPERATION & EXPORT</div><h1>DASHBOARD NADI PORTAL</h1><p>Daily performance overview · <strong>{formatDate(selectedDate)}</strong> <span className="timezone">17.00 WIB</span></p></div>
+            <div><div className="eyebrow"><span className="eyebrow-line" />OPERATION & EXPORT</div><h1>DASHBOARD NADI PORTAL</h1><p>Daily performance overview · <strong>{formatDate(selectedDate)}</strong> <span className="timezone">{reportUpdateTimeLabel}</span></p></div>
             <div className="intro-actions">
               <button className="button button-secondary" onClick={downloadTemplate}><ArrowDownToLine size={16} />Download template</button>
               <button className="button button-primary" onClick={() => inputRef.current?.click()} disabled={isImporting} aria-busy={isImporting}><Upload size={16} />{isImporting ? 'Importing…' : 'Import Excel'}</button>
@@ -431,10 +431,11 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
 
             <article className="panel verification-panel">
               <div className="panel-heading"><div><span className="section-kicker">ACCOUNT HEALTH</span><h3>Exporter verification</h3></div><span className="round-icon"><ShieldCheck size={17} /></span></div>
+              <div className="verification-date-filter"><CalendarDays size={13} /><span>Date filter</span><strong>{formatDate(active.date)}</strong></div>
               <div className="donut-area"><div className="donut-wrap"><ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={verification} dataKey="value" nameKey="name" innerRadius="70%" outerRadius="92%" paddingAngle={3} stroke="none" onMouseEnter={(_, index) => setHoveredVerification(verification[index] ?? null)} onMouseLeave={() => setHoveredVerification(null)}>{verification.map((item) => <Cell key={item.name} fill={item.color} />)}</Pie></PieChart></ResponsiveContainer><div className="donut-center"><strong>{verifiedPercent}%</strong><span>verified</span></div></div>
-                <div className="donut-legend"><div><span><i className="legend-square teal" />Verified</span><strong>{formatNumber(active.exportersVerified)}</strong></div><div><span><i className="legend-square coral" />Unverified</span><strong>{formatNumber(active.exportersUnverified)}</strong></div><div className="legend-divider" /><div className="legend-total"><span>Registered</span><strong>{formatNumber(active.exportersRegistered)}</strong></div></div></div>
-              <div className="donut-hover-info" aria-live="polite">{hoveredVerification ? <><span>{hoveredVerification.name}</span><strong>{formatNumber(hoveredVerification.value)}</strong></> : <span>Hover over a segment to see its total.</span>}</div>
-              <div className="verification-note"><CircleHelp size={14} /><span>Verification totals may not equal registered accounts while the global report is being reconciled.</span></div>
+                <div className="donut-legend" role="list" aria-label={`Verified and unverified exporters for ${formatDate(active.date)}`}><div role="listitem"><span><i className="legend-square verified" />Verified</span><strong>{formatNumber(active.exportersVerified)}</strong></div><div role="listitem"><span><i className="legend-square unverified" />Unverified</span><strong>{formatNumber(active.exportersUnverified)}</strong></div><div className="legend-divider" /><div className="legend-total" role="listitem"><span>Registered</span><strong>{formatNumber(active.exportersRegistered)}</strong></div></div></div>
+              <div className="donut-hover-info" aria-live="polite">{hoveredVerification ? <><span><i className={`legend-square ${hoveredVerification.name === 'Verified' ? 'verified' : 'unverified'}`} />{hoveredVerification.name}</span><strong>{formatNumber(hoveredVerification.value)}</strong></> : <span>Hover over a segment to see its total.</span>}</div>
+              <div className="verification-note"><CircleHelp size={14} /><span>Verified and unverified counts follow the selected report date. Totals may not equal registered accounts while the global report is being reconciled.</span></div>
             </article>
           </section>
 
