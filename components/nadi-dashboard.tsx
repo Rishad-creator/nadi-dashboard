@@ -81,6 +81,14 @@ function excelTime(value: unknown): string {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
 }
 
+function isTimeCell(value: unknown): boolean {
+  if (value instanceof Date) {
+    return !Number.isNaN(value.valueOf()) && value.getUTCFullYear() < 1901
+  }
+  if (typeof value === 'number') return value > 0 && value < 1
+  return excelTime(value) !== ''
+}
+
 function parseReportSheet(sheet: XLSX.WorkSheet): Report[] {
   const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '', raw: true })
   const headerRowIndex = grid.findIndex((row) => row.some((cell) => normalizedHeader(cell) === 'date'))
@@ -99,7 +107,16 @@ function parseReportSheet(sheet: XLSX.WorkSheet): Report[] {
     headerKeys[col] = key
   }
 
-  return grid.slice(headerRowIndex + 1).flatMap((row) => {
+  // Some workbooks leave the Time header blank and only fill the column with
+  // clock values (06:00, 17:00), so recognise it from the cell contents.
+  const dataRows = grid.slice(headerRowIndex + 1)
+  for (let col = 0; col < columnCount; col++) {
+    if (headerKeys[col]) continue
+    const cells = dataRows.map((row) => row[col]).filter((cell) => cell !== '' && cell !== null && cell !== undefined)
+    if (cells.length > 0 && cells.every(isTimeCell)) headerKeys[col] = 'time'
+  }
+
+  return dataRows.flatMap((row) => {
     const result: Partial<Report> = {}
     headerKeys.forEach((key, col) => {
       if (!key) return
@@ -130,7 +147,7 @@ function formatShortDate(date: string) {
 function downloadTemplate() {
   const instructions = [
     ['NADI PORTAL — DAILY REPORT TEMPLATE'],
-    ['Isi satu baris per tanggal, komoditas, dan waktu update (Time, format 24 jam seperti 06:00 atau 17:00). Nilai laporan mengikuti update terakhir pada tanggal tersebut. Pada baris per komoditas, contracts_uploaded dijumlahkan dari update jam 06:00 sampai 17:00; baris Global hanya memakai update terakhir. Impor terbaru menggantikan tanggal dan komoditas yang sama dari impor sebelumnya. Header harus dipertahankan; commodity dan Time opsional.'],
+    ['Isi satu baris per tanggal, komoditas, dan waktu update (Time, format 24 jam seperti 06:00 atau 17:00). Baris Global/All Commodities memakai baris terakhir (update terakhir) untuk seluruh nilai termasuk contracts_uploaded. Pada baris per komoditas, contracts_uploaded dijumlahkan dari update jam 06:00 sampai 17:00 sedangkan nilai lain mengikuti update terakhir. Impor terbaru menggantikan tanggal dan komoditas yang sama dari impor sebelumnya. Header harus dipertahankan; commodity dan Time opsional, tetapi kolom Time harus diberi header "Time" atau berisi jam saja.'],
     ['date', 'exporters_registered', 'exporters_verified', 'exporters_unverified', 'contracts_uploaded', 'ppjk_registered', 'ppjk_verified', 'ppjk_unverified', 'commodity', 'Time'],
     ['2026-12-17', 298, 156, 167, 103, 26, 26, 0, 'Global', '17:00'],
   ]
@@ -222,7 +239,8 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
   const activeCommodityRows = useMemo(() => getCommodityBreakdown(reports, active.date, commodity), [reports, active.date, commodity])
   const getMetricBreakdown = (key: ReportMetricKey) => activeCommodityRows.map((row) => ({ commodity: row.commodity, value: row[key] }))
   const verifiedPercent = active.exportersRegistered ? Math.round(active.exportersVerified / active.exportersRegistered * 100) : 0
-  const bars = [...commodityReports].sort((a, b) => a.date.localeCompare(b.date)).slice(-8).map((report) => ({
+  const historyReports = [...commodityReports].sort((a, b) => a.date.localeCompare(b.date))
+  const bars = historyReports.map((report) => ({
     date: new Intl.DateTimeFormat('en', { day: '2-digit', month: 'short' }).format(new Date(`${report.date}T12:00:00`)),
     exporters: report.exportersRegistered,
     contracts: report.contracts,
@@ -255,6 +273,11 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
 
   const incomingLatestImport = importData?.files[0]
   const incomingLatestReport = importData?.latestReport
+
+  useEffect(() => {
+    if (commodityReports.length === 0 || commodityReports.some((report) => report.date === selectedDate)) return
+    void changeReportDate(commodityReports[commodityReports.length - 1].date)
+  }, [commodityReports, selectedDate])
 
   useEffect(() => {
     if (!incomingLatestImport || !incomingLatestReport || incomingLatestImport.id === newestImportId.current) return
@@ -291,7 +314,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
       const latest = result.latestReport ?? parsed.at(-1)!
       setCommodity(toCommodityFilterValue(latest.commodity))
       await changeReportDate(latest.date)
-      setMessage(`${parsed.length} baris berhasil diimpor dari ${file.name}. Tanggal terakhir (${formatDate(latest.date)}) ditampilkan; untuk tanggal dan komoditas sama, nilai laporan mengikuti update Time terakhir dan contracts_uploaded dijumlahkan dari update jam 06:00–17:00 pada baris komoditas.`)
+      setMessage(`${parsed.length} baris berhasil diimpor dari ${file.name}. Tanggal terakhir (${formatDate(latest.date)}) ditampilkan; untuk tanggal dan komoditas sama, baris Global/All Commodities memakai baris terakhir (update Time terbaru), sedangkan baris komoditas memakai update terakhir dengan contracts_uploaded dijumlahkan dari jam 06:00–17:00.`)
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'File Excel tidak dapat dibaca.')
     } finally {
@@ -378,7 +401,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
 
           {commodityReports.length === 0 && <div className="import-message error" role="status"><CircleHelp size={16} />{reports.length === 0 ? 'No reports remain. Import an Excel file to populate this dashboard.' : `No ${commodity} breakdown has been imported yet. Import a matching report or select another commodity.`}</div>}
 
-          <div className="section-heading"><div><span className="section-kicker">AT A GLANCE</span><h2>Daily report</h2></div><div className="updated-label"><span className="status-dot" />CURRENT SNAPSHOT</div></div>
+          <div className="section-heading"><div><span className="section-kicker">AT A GLANCE</span><h2>Daily report</h2></div><div className="updated-label"><span className="status-dot" />CURRENT SNAPSHOT · {formatShortDate(active.date)}</div></div>
           <section className="metric-grid" aria-label="Ringkasan metrik">
             {entity !== 'PPJK' && <MetricCard title="Registered accounts" value={active.exportersRegistered} caption="EXPORTERS" icon={Users} accent="var(--brand-red)" breakdown={getMetricBreakdown('exportersRegistered')} reportDate={active.date} />}
             <MetricCard title="Verified accounts" value={shownVerified} caption="ACCOUNT STATUS" icon={BadgeCheck} accent="var(--brand-red)" progress={shownPercent} breakdown={getMetricBreakdown(entity === 'PPJK' ? 'ppjkVerified' : 'exportersVerified')} reportDate={active.date} />
@@ -390,20 +413,20 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
 
           <section className="chart-grid" id="performance">
             <article className="panel chart-panel">
-              <div className="panel-heading"><div><span className="section-kicker">DAILY MOVEMENT</span><h3>Operational volume</h3></div><span className="panel-period"><CalendarDays size={13} /> Last {bars.length} reports</span></div>
+              <div className="panel-heading"><div><span className="section-kicker">DAILY MOVEMENT</span><h3>Operational volume</h3></div><span className="panel-period"><CalendarDays size={13} /> {bars.length} {bars.length === 1 ? 'report date' : 'report dates'}</span></div>
               <div className="chart-legend"><span><i className="legend-square teal" />Exporters</span><span><i className="legend-square navy" />Contracts</span><span><i className="legend-square sand" />PPJK</span></div>
-              <div className="volume-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={bars} margin={{ top: 12, right: 8, left: -18, bottom: 0 }} barGap={5} onMouseLeave={() => setHoveredBar(null)}>
+              <div className="volume-chart-scroll"><div className="volume-chart" style={{ minWidth: `${Math.max(bars.length * 68, 0)}px` }}><ResponsiveContainer width="100%" height="100%"><BarChart data={bars} margin={{ top: 12, right: 8, left: -18, bottom: 0 }} barGap={5} onMouseLeave={() => setHoveredBar(null)}>
                 <CartesianGrid stroke="var(--grid)" vertical={false} strokeDasharray="3 5" />
                 <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 11 }} dy={10} />
                 <YAxis axisLine={false} tickLine={false} tick={{ fill: 'var(--muted-foreground)', fontSize: 10 }} />
                 <Bar dataKey="exporters" name="Exporters" fill="var(--brand-red)" radius={[4, 4, 0, 0]} maxBarSize={28} onMouseEnter={(_, index) => setHoveredBar(bars[index] ?? null)} />
                 <Bar dataKey="contracts" name="Contracts" fill="var(--ink)" radius={[4, 4, 0, 0]} maxBarSize={28} onMouseEnter={(_, index) => setHoveredBar(bars[index] ?? null)} />
                 <Bar dataKey="ppjk" name="PPJK" fill="var(--slate)" radius={[4, 4, 0, 0]} maxBarSize={28} onMouseEnter={(_, index) => setHoveredBar(bars[index] ?? null)} />
-              </BarChart></ResponsiveContainer></div>
+              </BarChart></ResponsiveContainer></div></div>
               <div className="chart-hover-info" aria-live="polite">
                 {hoveredBar ? <><strong>{hoveredBar.date}</strong><span>Exporters <b>{formatNumber(hoveredBar.exporters)}</b></span><span>Contracts <b>{formatNumber(hoveredBar.contracts)}</b></span><span>PPJK <b>{formatNumber(hoveredBar.ppjk)}</b></span></> : <span>Hover over a bar to see daily totals.</span>}
               </div>
-              <div className="chart-footnote"><span>Historical trend appears after importing multiple daily rows.</span><span className="chart-foot-icon"><BarChart3 size={14} />Daily totals</span></div>
+              <div className="chart-footnote"><span>{bars.length > 8 ? 'Scroll sideways to see older dates.' : bars.length > 1 ? 'Each bar is one report date.' : 'Historical trend appears after importing multiple daily rows.'}</span><span className="chart-foot-icon"><BarChart3 size={14} />Daily totals</span></div>
             </article>
 
             <article className="panel verification-panel">
@@ -415,7 +438,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
             </article>
           </section>
 
-          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Each import replaces earlier values for the same date and commodity. Metrics follow the latest Time update for a date and commodity; on commodity rows, contracts uploaded add up across the 06:00–17:00 updates, while Global rows keep the latest update only. All commodities combines the commodity rows with contracts summed; a Global row is used only when no commodity rows exist for that date.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
+          <section className="report-strip"><div className="report-strip-icon"><FileSpreadsheet size={18} /></div><div><strong>Keep your dashboard current</strong><span>Each import replaces earlier values for the same date and commodity. Global / All Commodities rows keep only the last row for that date, contracts included. On commodity rows, metrics follow the latest Time update and contracts uploaded add up across the 06:00–17:00 updates. All commodities combines the commodity rows with contracts summed; a Global / All Commodities row is used only when no commodity rows exist for that date.</span></div><button className="text-button" onClick={downloadTemplate}>Get template <ArrowDownToLine size={14} /></button></section>
 
           <section className="imports-panel" aria-labelledby="imports-heading">
             <div className="imports-heading"><div><span className="section-kicker">UPLOAD HISTORY</span><h3 id="imports-heading">Imported Excel files</h3></div><div className="imports-heading-meta"><span className={`imports-sync${importSyncError ? ' is-error' : ''}`} aria-live="polite">{importSyncError ? 'Live sync unavailable' : 'Live sync · 5 sec'}</span><span className="imports-sync-time" aria-live="polite">{lastSyncedAt ? `Sinkronisasi terakhir: ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(lastSyncedAt)} WIB` : 'Sinkronisasi terakhir: menunggu…'}</span><span className="imports-count">{importFiles.length} {importFiles.length === 1 ? 'file' : 'files'}</span></div></div>

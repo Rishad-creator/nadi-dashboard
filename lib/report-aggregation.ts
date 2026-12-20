@@ -14,9 +14,11 @@ export const reportMetricKeys = [
 
 export type ReportMetricKey = typeof reportMetricKeys[number]
 
+const TOTAL_COMMODITY_LABELS = new Set(['', 'global', 'all commodities', 'all commodity'])
+
 export function toCommodityFilterValue(value: unknown): string {
-  const name = typeof value === 'string' ? value.trim() : ''
-  return !name || name.toLowerCase() === 'global' ? ALL_COMMODITIES : name
+  const name = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : ''
+  return TOTAL_COMMODITY_LABELS.has(name.toLowerCase()) ? ALL_COMMODITIES : name
 }
 
 function isGlobalReport(report: ImportedReportRow) {
@@ -43,31 +45,32 @@ export function parseClockMinutes(value?: string): number | null {
   return hours * 60 + minutes
 }
 
-// Each Time row on a commodity date is an upload slot, so its contracts add up
-// across the 06:00-17:00 updates. Global rows are single daily snapshots: only
-// the last update for that date counts, including contracts.
+// Global / All Commodities rows are single daily snapshots: the latest update
+// for that date wins as-is (contracts included). Commodity rows are upload
+// slots, so their contracts add up across the 06:00-17:00 updates while the
+// other metrics follow the latest update.
 function summarizePeriodRows(rows: ImportedReportRow[]): ImportedReportRow {
-  const untimed = rows[rows.length - 1]
+  const normalized = (row: ImportedReportRow): ImportedReportRow => ({ ...row, commodity: toCommodityFilterValue(row.commodity) })
+  const lastRow = rows[rows.length - 1]
   const timed = rows
     .map((row) => ({ row, minutes: parseClockMinutes(row.time) }))
     .filter((entry): entry is { row: ImportedReportRow; minutes: number } => entry.minutes !== null)
 
   if (timed.length === 0) {
+    if (isGlobalReport(lastRow)) return normalized(lastRow)
     return {
-      ...untimed,
+      ...normalized(lastRow),
       contracts: rows.reduce((sum, row) => sum + row.contracts, 0),
     }
   }
 
   const latest = timed.reduce((current, entry) => (entry.minutes >= current.minutes ? entry : current))
-  if (isGlobalReport(latest.row)) {
-    return { ...latest.row, contracts: latest.row.contracts }
-  }
+  if (isGlobalReport(latest.row)) return normalized(latest.row)
 
   const inWindow = timed.filter(({ minutes }) => minutes >= CONTRACT_WINDOW_START_MINUTES && minutes <= CONTRACT_WINDOW_END_MINUTES)
   const contractRows = inWindow.length > 0 ? inWindow : timed
   return {
-    ...latest.row,
+    ...normalized(latest.row),
     contracts: contractRows.reduce((sum, { row }) => sum + row.contracts, 0),
   }
 }
@@ -131,7 +134,10 @@ export function getCommodityBreakdown(
 
 export function getReportsForCommodity(reports: ImportedReportRow[], selectedCommodity: string) {
   if (selectedCommodity !== ALL_COMMODITIES) {
-    return uniqueCommodityRows(reports.filter((report) => toCommodityFilterValue(report.commodity) === selectedCommodity))
+    // Reports are already one row per date and commodity, so each date stays
+    // in the history instead of being collapsed into a single commodity row.
+    return reports
+      .filter((report) => toCommodityFilterValue(report.commodity) === selectedCommodity)
       .sort((a, b) => a.date.localeCompare(b.date))
   }
 

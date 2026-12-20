@@ -171,7 +171,8 @@ h1 { margin: 8px 0 5px; color: var(--ink); font-size: clamp(23px, 2.4vw, 31px); 
 .panel-period { display: flex; align-items: center; gap: 5px; color: #809094; font-size: 9px; }
 .chart-legend { display: flex; gap: 14px; margin-top: 14px; color: #62737a; font-size: 9px; }
 .chart-legend > span, .donut-legend span { display: flex; align-items: center; gap: 6px; }
-.volume-chart { height: 190px; margin-top: 5px; }
+.volume-chart-scroll { overflow-x: auto; overflow-y: hidden; margin-top: 5px; padding-bottom: 2px; scrollbar-width: thin; }
+.volume-chart { height: 190px; min-width: 100%; }
 .legend-square { display: inline-block; width: 7px; height: 7px; border-radius: 2px; }
 .legend-square.teal { background: var(--brand-red); }
 .legend-square.navy { background: var(--ink); }
