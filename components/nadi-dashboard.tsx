@@ -64,10 +64,12 @@ function excelDate(value: unknown): string {
 }
 
 function excelTime(value: unknown): string {
-  // SheetJS builds cell dates from the UTC serial, so read UTC parts to stay
-  // independent of the browser timezone.
+  // SheetJS turns Excel date cells into UTC Dates. The report workbook stores
+  // timestamps in UTC (e.g. 11:17Z, shown as 18:17 WIB in Excel), so convert
+  // Date cells to WIB before the 06:00-17:00 slot logic reads them.
   if (value instanceof Date && !Number.isNaN(value.valueOf())) {
-    return `${String(value.getUTCHours()).padStart(2, '0')}:${String(value.getUTCMinutes()).padStart(2, '0')}`
+    const minutes = (value.getUTCHours() * 60 + value.getUTCMinutes() + 7 * 60) % (24 * 60)
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
   }
   if (typeof value === 'number' && Number.isFinite(value)) {
     const minutes = Math.round((((value % 1) + 1) % 1) * 24 * 60) % (24 * 60)
@@ -136,6 +138,12 @@ function parseReportSheet(sheet: XLSX.WorkSheet): Report[] {
 
 function formatDate(date: string) {
   return new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }).format(new Date(`${date}T12:00:00`))
+}
+
+function formatUpdateTime(time?: string) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(time?.trim() ?? '')
+  if (!match) return reportUpdateTimeLabel
+  return `${match[1].padStart(2, '0')}.00 WIB`
 }
 
 function formatNumber(value: number) { return new Intl.NumberFormat('en-US').format(value) }
@@ -380,7 +388,7 @@ export default function NadiDashboard({ initialReports, initialImports, initialS
 
         <div className="content-wrap">
           <section className="page-intro">
-            <div><div className="eyebrow"><span className="eyebrow-line" />OPERATION & EXPORT</div><h1>DASHBOARD NADI PORTAL</h1><p>Daily performance overview · <strong>{formatDate(selectedDate)}</strong> <span className="timezone">{reportUpdateTimeLabel}</span></p></div>
+            <div><div className="eyebrow"><span className="eyebrow-line" />OPERATION & EXPORT</div><h1>DASHBOARD NADI PORTAL</h1><p>Daily performance overview · <strong>{formatDate(selectedDate)}</strong> <span className="timezone">{formatUpdateTime(active.time)}</span></p></div>
             <div className="intro-actions">
               <button className="button button-secondary" onClick={downloadTemplate}><ArrowDownToLine size={16} />Download template</button>
               <button className="button button-primary" onClick={() => inputRef.current?.click()} disabled={isImporting} aria-busy={isImporting}><Upload size={16} />{isImporting ? 'Importing…' : 'Import Excel'}</button>

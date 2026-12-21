@@ -33,8 +33,10 @@ function periodKey(row: ImportedReportRow) {
   return `${row.date}\u0000${toCommodityFilterValue(row.commodity).toLowerCase()}`
 }
 
+// Exported slot timestamps land a little after the hour (06:17, 17:17), so the
+// 06:00-17:00 contract window ends just before the 18:00 update.
 export const CONTRACT_WINDOW_START_MINUTES = 6 * 60
-export const CONTRACT_WINDOW_END_MINUTES = 17 * 60
+export const CONTRACT_WINDOW_END_MINUTES = 18 * 60
 
 export function parseClockMinutes(value?: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value?.trim() ?? '')
@@ -67,7 +69,7 @@ function summarizePeriodRows(rows: ImportedReportRow[]): ImportedReportRow {
   const latest = timed.reduce((current, entry) => (entry.minutes >= current.minutes ? entry : current))
   if (isGlobalReport(latest.row)) return normalized(latest.row)
 
-  const inWindow = timed.filter(({ minutes }) => minutes >= CONTRACT_WINDOW_START_MINUTES && minutes <= CONTRACT_WINDOW_END_MINUTES)
+  const inWindow = timed.filter(({ minutes }) => minutes >= CONTRACT_WINDOW_START_MINUTES && minutes < CONTRACT_WINDOW_END_MINUTES)
   const contractRows = inWindow.length > 0 ? inWindow : timed
   return {
     ...normalized(latest.row),
